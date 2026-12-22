@@ -1,0 +1,50 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Escribir los artefactos en español y conservar encabezados estructurales
+  y palabras clave SHALL/MUST de OpenSpec en inglés.
+  Inventario de ropa para dos sucursales en una laptop que se traslada entre ellas.
+  Windows 10 x64, Intel Core i3 o equivalente y 8 GB de RAM. Operación offline.
+  Una base de datos local, existencias independientes por sucursal y acceso consolidado
+  para el administrador. Usuarios asignados a sucursales y selección de sucursal activa.
+  Existencias por combinación de producto, color, talla y sucursal, administradas
+  por cantidades. Registrar aumentos, retiros e historial de movimientos.
+  Electron y Electron Builder para Windows. NestJS REST con Swagger/OpenAPI.
+  PostgreSQL estándar y Prisma Migrate. Supabase es PostgreSQL de desarrollo.
+  Las fotos y archivos se guardan localmente con rutas relativas en PostgreSQL.
+  Ninguna dependencia de Supabase Auth, Storage o Edge Functions en producción.
+  Frontend: React, TypeScript estricto, Vite, Tailwind CSS 4, shadcn/ui con Base UI
+  para nuevas primitivas, Lucide React, TanStack Table y Query, React Hook Form,
+  Zod, React Router y Recharts cuando corresponda. Evitar dependencias redundantes.
+  Design System centralizado y componentes accesibles, reutilizables y coherentes
+  con Figma y la identidad fucsia y roja aprobada. Optimizar para escritorio y Electron.
+  Consultar al trabajar en frontend las skills frontend-design, vercel-react-best-practices
+  y vercel-composition-patterns. Aplicar web-design-guidelines en revisiones pertinentes.
+  Separar presentación, negocio y servicios NestJS. Cubrir estados, interacciones y errores.
+  Tablas con búsqueda, filtros, orden y paginación según corresponda. Formularios
+  con validación tipada y mensajes claros. Pruebas con Vitest, React Testing Library
+  y Playwright según el tipo. Verificar cada pantalla con TypeScript, ESLint, pruebas,
+  capturas y comparación con Figma. Corregir las discrepancias antes de cerrar.
+  Se requiere aprobación expresa para implementar cada fase y pasar a la siguiente.
+  La fase 0 cubre el entorno y la propuesta inicial de descubrimiento.
+
+rules:
+  proposal:
+    - Describir alcance, criterios de aceptación y decisiones pendientes de aprobación.
+  specs:
+    - Especificar reglas confirmadas y escenarios verificables.
+  design:
+    - Documentar el impacto en Windows, uso offline, seguridad y memoria cuando corresponda.
+  tasks:
+    - Planificar la evidencia verificable, el informe de cierre y la aprobación de fase.
+
+operations:
+  apply:
+    guidance:
+      - Comprobar la aprobación humana de la fase antes de implementar.
+      - Las modificaciones de esquema o datos en Supabase requieren autorización expresa.
+  archive:
+    guidance:
+      - Registrar resultados y detenerse hasta que el usuario apruebe la fase siguiente.
+
