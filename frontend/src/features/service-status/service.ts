@@ -6,6 +6,6 @@ declare global {
 
 export async function getServiceStatus() {
   const status = await window.seline?.getServiceStatus()
-  if (status?.state !== 'ready') throw new Error('Servicio local no disponible.')
+  if (status?.state !== 'ready') throw new Error(status?.message ?? 'Servicio local no disponible.')
   return status
 }

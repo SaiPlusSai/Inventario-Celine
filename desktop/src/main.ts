@@ -1,11 +1,11 @@
 import { app, BrowserWindow, ipcMain, session } from 'electron'
-import { existsSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadEnvFile } from 'node:process'
+import { parseEnv } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { randomBytes } from 'node:crypto'
-import { readApiPort } from '@seline/backend/config'
-import { startLocalApi } from '@seline/backend'
+import { readApiPort, readDatabaseUrl } from '@seline/backend/config'
+import type { startLocalApi } from '@seline/backend'
 import { accessChannel, statusChannel, type ServiceStatus } from './contract'
 import { LocalAccess } from './local-access'
 import { InventoryPhotos } from './inventory-photos'
@@ -13,37 +13,88 @@ import { InventoryPhotos } from './inventory-photos'
 const rendererFile = join(app.getAppPath(), 'frontend', 'dist', 'index.html')
 const rendererUrl = pathToFileURL(rendererFile).href
 let mainWindow: BrowserWindow | null = null
-let backend: Promise<Awaited<ReturnType<typeof startLocalApi>> | null> | undefined
+type LocalApi = Awaited<ReturnType<typeof startLocalApi>>
+type ApiStartup = LocalApi | { message: string }
+let backend: Promise<ApiStartup> | undefined
 let closing = false
 const transportKey = randomBytes(32).toString('base64url')
-const access = new LocalAccess(transportKey, async () => (await backend)?.origin)
+const access = new LocalAccess(transportKey, ensureBackend)
+
+function logStartup(message: string) {
+  console.info(`[Seline] ${message}`)
+  try {
+    appendFileSync(join(app.getPath('logs'), 'startup.log'), `${new Date().toISOString()} ${message}\n`)
+  } catch {
+    console.warn('[Seline] No se pudo escribir el registro de inicio.')
+  }
+}
+
+function startupFailure(message: string): ApiStartup {
+  logStartup(message)
+  return { message }
+}
+
+async function launchBackend(): Promise<ApiStartup> {
+  const envFile = app.isPackaged ? join(app.getPath('userData'), '.env') : join(app.getAppPath(), 'backend', '.env')
+  let fileEnv: ReturnType<typeof parseEnv> = {}
+  try {
+    fileEnv = parseEnv(readFileSync(envFile, 'utf8'))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      return startupFailure('No se pudo leer el archivo .env de Seline. Revisa sus permisos y formato.')
+    }
+  }
+  const databaseUrl = (process.env.DATABASE_URL ?? fileEnv.DATABASE_URL)?.trim()
+  if (!databaseUrl) {
+    const location = app.isPackaged ? 'el archivo .env de la carpeta de datos de Seline' : 'backend/.env'
+    return startupFailure(`Falta DATABASE_URL. Configura la conexión de Supabase en ${location}.`)
+  }
+  let port: number
+  try {
+    port = readApiPort(process.env.SELINE_API_PORT ?? fileEnv.SELINE_API_PORT)
+  } catch {
+    return startupFailure('SELINE_API_PORT debe ser un entero entre 0 y 65535.')
+  }
+  try {
+    readDatabaseUrl(databaseUrl)
+  } catch {
+    return startupFailure('DATABASE_URL debe contener una URI válida de PostgreSQL.')
+  }
+  try {
+    const { startLocalApi } = await import('@seline/backend')
+    const api = await startLocalApi(port, { transportKey, databaseUrl })
+    logStartup(`NestJS en escucha en ${api.origin}.`)
+    return api
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EADDRINUSE') return startupFailure(`El puerto local ${port} está ocupado. Libéralo o configura SELINE_API_PORT=0.`)
+    if (code === 'EACCES') return startupFailure('El sistema denegó el puerto de NestJS. Configura SELINE_API_PORT=0.')
+    return startupFailure('No se pudo iniciar NestJS. Revisa la instalación y la compilación de Seline.')
+  }
+}
+
+function ensureBackend(): Promise<ApiStartup> {
+  if (closing && !backend) return Promise.resolve({ message: 'Seline se está cerrando.' })
+  backend ??= launchBackend().then(result => {
+    if ('message' in result) backend = undefined
+    return result
+  })
+  return backend
+}
 
 async function queryStatus(): Promise<ServiceStatus> {
-  try {
-    const api = await backend
-    if (api) {
-      const response = await fetch(`${api.origin}/api/health`, {
-        signal: AbortSignal.timeout(2500),
-        redirect: 'error',
-      })
-      if (response.ok && (await response.json()).status === 'ok') return { state: 'ready' }
-    }
-  } catch (error) {
-    console.error('Error al consultar el servicio local.', error)
-  }
-  return { state: 'unavailable' }
+  const result = await access.request('state', undefined)
+  return result.ok ? { state: 'ready' } : { state: 'unavailable', message: result.message }
 }
 
 async function run() {
   await app.whenReady()
-  backend = (async () => {
-    const envFile = join(app.getAppPath(), 'backend', '.env')
-    if (!app.isPackaged && existsSync(envFile)) loadEnvFile(envFile)
-    return startLocalApi(readApiPort(process.env.SELINE_API_PORT), { transportKey, databaseUrl: process.env.DATABASE_URL })
-  })().catch((error: unknown) => {
-    console.error('No se pudo iniciar la API local.', error)
-    return null
-  })
+  // This authenticated, read-only request checks both the local server and the configured database.
+  const initialAccess = await access.request('state', undefined)
+  if (initialAccess.ok) logStartup('Supabase respondió a la consulta de acceso.')
+  else if (backend) logStartup(initialAccess.message)
+  let firstAccess: typeof initialAccess | undefined = initialAccess
+  if (closing) return
 
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
@@ -81,6 +132,11 @@ async function run() {
     checkSender(event)
     if (args.length !== 2) throw new Error('Solicitud IPC no autorizada.')
     const [operation, input] = args
+    if (operation === 'state' && input === undefined && firstAccess) {
+      const result = firstAccess
+      firstAccess = undefined
+      return result
+    }
     if ((operation === 'inventoryPhotoAdd' || operation === 'inventoryPhotoRead') && mainWindow) {
       return photos.request(mainWindow, operation, input)
     }
@@ -99,11 +155,11 @@ app.on('before-quit', event => {
   closing = true
   ipcMain.removeHandler(statusChannel)
   ipcMain.removeHandler(accessChannel)
-  void access.close().finally(() => backend?.then(api => api?.close()))
-    .catch(console.error).finally(() => app.quit())
+  void access.close().finally(() => backend?.then(api => 'close' in api ? api.close() : undefined))
+    .catch(() => logStartup('No se pudo cerrar NestJS correctamente.')).finally(() => app.quit())
 })
 
-void run().catch((error: unknown) => {
-  console.error('No se pudo abrir Seline.', error)
+void run().catch(() => {
+  logStartup('No se pudo abrir la interfaz de Seline.')
   app.quit()
 })

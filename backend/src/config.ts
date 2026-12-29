@@ -5,3 +5,16 @@ export function readApiPort(value: string | undefined): number {
   }
   return Number(value)
 }
+
+export function readDatabaseUrl(value: string): URL {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('DATABASE_URL debe contener una URI válida de PostgreSQL.')
+  }
+  if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname) {
+    throw new Error('DATABASE_URL debe contener una URI válida de PostgreSQL.')
+  }
+  return url
+}

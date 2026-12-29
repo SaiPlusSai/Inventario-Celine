@@ -12,7 +12,10 @@ const getOperations = new Set<AccessOperation>(['state', 'session', 'admin'])
 export class LocalAccess {
   private token: string | undefined
 
-  constructor(private readonly transportKey: string, private readonly resolveOrigin: () => Promise<string | undefined>) {}
+  constructor(
+    private readonly transportKey: string,
+    private readonly resolveApi: () => Promise<{ origin: string } | { message: string }>,
+  ) {}
 
   async request(operation: unknown, input: unknown): Promise<AccessResult<unknown>> {
     if (typeof operation !== 'string' || !Object.hasOwn(routes, operation)) {
@@ -31,17 +34,16 @@ export class LocalAccess {
       this.token = undefined
       if (!previousToken) return { ok: true, data: { closed: true } }
     }
-    const origin = await this.resolveOrigin()
-    if (!origin && key === 'state') return { ok: true, data: { configured: false, needsSetup: false, branchCount: 0 } }
-    if (!origin) return { ok: false, status: 503, message: 'No se pudo conectar al servicio local.' }
+    const api = await this.resolveApi()
+    if ('message' in api) return { ok: false, status: 503, message: api.message }
     try {
       const headers: Record<string, string> = { 'x-seline-desktop': this.transportKey }
       if (previousToken) headers.authorization = `Bearer ${previousToken}`
       if (parsed) headers['content-type'] = 'application/json'
-      const response = await fetch(`${origin}/api/access/${routes[key]}`, {
+      const response = await fetch(`${api.origin}/api/access/${routes[key]}`, {
         method: getOperations.has(key) ? 'GET' : 'POST',
         headers, redirect: 'error', body: parsed?.success ? JSON.stringify(parsed.data) : undefined,
-        signal: AbortSignal.timeout(key === 'inventory' ? 55000 : 8000),
+        signal: AbortSignal.timeout(key === 'inventory' ? 55000 : 20000),
       })
       const body = await response.json()
       if (!response.ok) {
@@ -54,8 +56,14 @@ export class LocalAccess {
       }
       if (key === 'login') this.token = response.headers.get('x-seline-session') ?? undefined
       return { ok: true, data: body }
-    } catch {
-      return { ok: false, status: 503, message: 'No se pudo conectar al servicio local.' }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        const message = key === 'state'
+          ? 'El servicio local tardó demasiado al comprobar Supabase. Revisa la conexión y vuelve a intentar.'
+          : 'El servicio local tardó demasiado en responder.'
+        return { ok: false, status: 504, message }
+      }
+      return { ok: false, status: 503, message: 'Se perdió la conexión con el servicio local. Vuelve a abrir Seline.' }
     }
   }
 

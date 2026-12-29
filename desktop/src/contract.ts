@@ -1,6 +1,6 @@
 export const statusChannel = 'seline:service-status'
 export const accessChannel = 'seline:access'
-export type ServiceStatus = { state: 'ready' } | { state: 'unavailable' }
+export type ServiceStatus = { state: 'ready' } | { state: 'unavailable'; message?: string }
 
 export type Branch = { id: string; name: string }
 export type AccessState = { configured: boolean; needsSetup: boolean; branchCount: number }

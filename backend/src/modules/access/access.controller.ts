@@ -26,10 +26,23 @@ export class DesktopGuard implements CanActivate {
 export class AccessDatabaseFilter implements ExceptionFilter {
   catch(error: Prisma.PrismaClientKnownRequestError | Prisma.PrismaClientInitializationError, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse()
-    const code = 'code' in error ? error.code : undefined
+    const code = error instanceof Prisma.PrismaClientInitializationError ? error.errorCode : error.code
     if (code === 'P2002') return response.status(409).json({ message: 'Ese nombre o código ya existe.' })
     if (code === 'P2025' || code === 'P2003') return response.status(404).json({ message: 'El registro seleccionado no existe.' })
-    return response.status(503).json({ message: 'No se pudo consultar la base local.' })
+    const messages: Record<string, string> = {
+      P1000: 'Supabase rechazó las credenciales de PostgreSQL. Revisa DATABASE_URL.',
+      P1001: 'No se pudo contactar con PostgreSQL en Supabase. Revisa la red y el host de DATABASE_URL.',
+      P1002: 'PostgreSQL en Supabase tardó demasiado en responder. Vuelve a intentar.',
+      P1010: 'PostgreSQL denegó el acceso a la base configurada. Revisa el usuario de DATABASE_URL.',
+      P1011: 'Falló la conexión TLS con Supabase. Revisa la configuración SSL de DATABASE_URL.',
+      P1013: 'La URI de PostgreSQL no es válida. Revisa DATABASE_URL.',
+      P2021: 'No se encontraron las tablas de Seline en el esquema configurado. Revisa DATABASE_URL.',
+      P2022: 'El esquema configurado no coincide con esta versión de Seline. Revisa DATABASE_URL.',
+      P2024: 'PostgreSQL está ocupado. Vuelve a intentar en unos segundos.',
+    }
+    return response.status(503).json({
+      message: (code && messages[code]) || 'No se pudo consultar PostgreSQL en Supabase.',
+    })
   }
 }
 

@@ -23,7 +23,7 @@ export function WorkspacePage() {
             <span aria-hidden="true" />
             {labels[state]}
           </div>
-          {state === 'error' && <p>Si el servicio sigue sin responder, cierra la aplicación y vuelve a abrirla.</p>}
+          {state === 'error' && <p>{service.error?.message}</p>}
         </div>
         <Button type="button" onClick={() => void service.refetch()} disabled={service.isFetching}>
           <RotateCw size={16} aria-hidden="true" />

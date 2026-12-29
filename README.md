@@ -4,17 +4,28 @@ Aplicación de escritorio para la gestión de inventario. La base actual incluye
 
 ## Ejecutar en Windows
 
-Con Node.js 22.12 o superior, ejecuta desde la raíz:
+En el equipo nuevo, instala Node.js 22.12 o superior. Desde la raíz del repositorio, prepara la configuración local:
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+```
+
+Si `backend/.env` ya existe, conserva el archivo y revisa que contenga `DATABASE_URL`. Usa la URI de PostgreSQL del mismo proyecto Supabase, con `schema=celine` y `sslmode=require`. En redes IPv4, usa la URI de **Session pooler** del panel **Connect**. Después, ejecuta:
 
 ```powershell
 npm ci
-npm exec -- electron --version
 npm run dev
 ```
 
-El primer arranque de Electron descarga su binario. Con las dependencias y el binario instalados, la aplicación utiliza recursos locales. `npm run dev` compila y abre la ventana. `npm start` abre la última compilación.
+La instalación prepara Prisma y Electron. `npm run dev` compila y abre Seline. `npm start` abre la última compilación. Electron inicia NestJS en el mismo proceso y comprueba el acceso a Supabase con una consulta de solo lectura antes de cargar React. Si la conexión falla, la ventana muestra el diagnóstico y permite reintentar. Para usar la base existente basta con configurar la conexión y entrar con tu usuario.
 
 La API de NestJS escucha en `127.0.0.1`. La aplicación solicita un puerto libre de forma predeterminada. Para consultar Swagger durante el desarrollo, configura un puerto fijo en `backend/.env` según el [ejemplo de entorno](backend/.env.example) y abre `http://127.0.0.1:<puerto>/api/docs`. El documento OpenAPI se sirve en `/api/docs-json`.
+
+React usa el puente IPC de Electron. El proceso principal toma el puerto real de NestJS y realiza las peticiones HTTP desde allí. `GET /api/health` comprueba que NestJS responde. La consulta autenticada `GET /api/access/state` verifica también que PostgreSQL responde y que el esquema configurado contiene las tablas de acceso.
+
+En una distribución empaquetada, guarda la misma configuración en el archivo `.env` del directorio `userData` de Electron. En Windows el directorio predeterminado para este proyecto es `%APPDATA%\seline-inventario`. Las variables `DATABASE_URL` y `SELINE_API_PORT` del proceso principal tienen prioridad sobre el archivo en ambos modos. Mantén la URI fuera del directorio del frontend y del paquete distribuido.
+
+Si falla el arranque, consulta `logs/startup.log` dentro del directorio `userData` en Windows. El registro incluye el arranque de NestJS, el puerto local y el resultado de la consulta de acceso a Supabase. Si cambias las credenciales de un backend que ya está escuchando, cierra y vuelve a abrir Seline para recargar el archivo.
 
 ## Estructura
 
@@ -45,7 +56,7 @@ La vista previa de Vite sirve la interfaz en el navegador. Para comprobar la con
 
 ## PostgreSQL de desarrollo y Prisma
 
-Para el desarrollo utiliza el PostgreSQL del proyecto Supabase existente. En **Connect**, copia la URI directa o la del **Session pooler** si el equipo necesita IPv4. Guárdala como `DATABASE_URL` en `backend/.env` con `schema=celine` y `sslmode=require`, según el ejemplo de entorno. Codifica los caracteres especiales de la contraseña dentro de la URI. Electron carga este archivo al arrancar en desarrollo.
+En la URI de PostgreSQL, codifica los caracteres especiales de la contraseña según el formato URL. Conserva el usuario, el host y el puerto que muestra **Connect** para el modo elegido.
 
 Desde la raíz, usa los comandos de Prisma para consultar el estado y aplicar las migraciones autorizadas:
 
@@ -58,12 +69,12 @@ npm run db:deploy --workspace backend
 
 El archivo `backend/prisma/creacion-inventario-celine.sql` reconstruye los objetos y datos iniciales en un esquema vacío. Cuando se instale mediante SQL, registra las migraciones verificadas como aplicadas con Prisma Migrate antes de ejecutar `db:deploy` sobre ese mismo esquema.
 
-Para pruebas de persistencia, aplica las migraciones a una base desechable separada en `127.0.0.1` con nombre terminado en `_phase3`. Configura `SELINE_TEST_DATABASE_URL` con esa conexión y ejecuta `npm run test:db --workspace backend`. Las pruebas insertan datos de prueba en esa base. La consulta de estado de Electron sigue disponible sin configurar PostgreSQL.
+Para pruebas de persistencia, aplica las migraciones a una base desechable separada en `127.0.0.1` con nombre terminado en `_phase3`. Configura `SELINE_TEST_DATABASE_URL` con esa conexión y ejecuta `npm run test:db --workspace backend`. Las pruebas insertan datos de prueba en esa base.
 
 ## Primer acceso
 
-1. Configura `DATABASE_URL` en `backend/.env` y ejecuta `npm run db:deploy --workspace backend`.
-2. Abre Electron con `npm run dev`. La primera vez, escribe el usuario y la contraseña del administrador general. Completa los nombres de las sucursales que falten. La aplicación reutiliza las sucursales existentes.
+1. Configura `DATABASE_URL` para el proyecto Supabase existente y abre Electron con `npm run dev`.
+2. Entra con tu usuario de Seline. Si la base ya tiene el esquema instalado pero aún carece de un administrador, la aplicación pide configurarlo y completar los nombres de las sucursales que falten.
 3. Inicia sesión y selecciona la sucursal activa. En **Administración de acceso**, crea roles y asigna permisos antes de crear los usuarios de sucursal.
 
 El acceso utiliza el PostgreSQL configurado en el backend y la contraseña inicial se define en la aplicación. La sesión vence tras 30 minutos de inactividad y finalizar Electron requiere iniciar sesión de nuevo. Para ejecutar las pruebas de acceso de NestJS y Playwright, configura `SELINE_ACCESS_TEST_DATABASE_URL` con otra base desechable en `127.0.0.1` cuyo nombre termine en `_phase4`. Las pruebas crean esquemas aislados en esa base.
