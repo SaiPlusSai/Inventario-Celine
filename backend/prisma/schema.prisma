@@ -1,0 +1,278 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MovementKind {
+  ENTRY
+  ISSUE
+  SALE
+  TRANSFER_OUT
+  TRANSFER_IN
+  EXCHANGE_OUT
+  EXCHANGE_IN
+  RETURN
+  REVERSAL_IN
+  REVERSAL_OUT
+}
+
+enum IncidentStatus {
+  OPEN
+  RESOLVED
+}
+
+model Branch {
+  id       String         @id
+  name     String
+  stocks   Stock[]
+  users    Operator[]
+  sessions LocalSession[]
+}
+
+model Role {
+  id        String           @id
+  name      String           @unique
+  operators Operator[]
+  grants    RolePermission[]
+}
+
+model Permission {
+  id     String           @id
+  grants RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model Operator {
+  id            String             @id
+  username      String?            @unique
+  passwordHash  String?
+  enabled       Boolean            @default(true)
+  roleId        String
+  branchId      String?
+  role          Role               @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  branch        Branch?            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  movements     Movement[]
+  incidents     Incident[]
+  confirmations CostConfirmation[]
+  sessions      LocalSession[]
+
+  @@index([roleId])
+  @@index([branchId])
+}
+
+model LocalSession {
+  digest         String   @id
+  operatorId     String
+  activeBranchId String?
+  expiresAt      DateTime @db.Timestamptz(3)
+  operator       Operator @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  activeBranch   Branch?  @relation(fields: [activeBranchId], references: [id], onDelete: SetNull)
+
+  @@index([operatorId])
+  @@index([activeBranchId])
+  @@index([expiresAt])
+}
+
+model Category {
+  id       String    @id
+  name     String
+  products Product[]
+}
+
+model Brand {
+  id       String    @id
+  name     String
+  products Product[]
+}
+
+model Product {
+  id          String         @id
+  code        String
+  name        String
+  description String?
+  categoryId  String
+  brandId     String?
+  salePrice   Decimal        @db.Decimal
+  category    Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brand       Brand?         @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  variants    Variant[]
+  photos      ProductPhoto[]
+  offers      Offer[]
+
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([code])
+}
+
+model ProductPhoto {
+  id           String  @id
+  productId    String
+  relativePath String
+  product      Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+}
+
+model Offer {
+  id        String   @id
+  productId String
+  startsAt  DateTime @db.Timestamptz(3)
+  endsAt    DateTime @db.Timestamptz(3)
+  price     Decimal  @db.Decimal
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId, startsAt])
+}
+
+model Variant {
+  id        String   @id
+  productId String
+  color     String
+  size      String
+  code      String?
+  salePrice Decimal? @db.Decimal
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  stocks    Stock[]
+
+  @@unique([productId, color, size])
+}
+
+model Stock {
+  id        Int        @id @default(autoincrement())
+  variantId String
+  branchId  String
+  quantity  Int        @default(0)
+  branch    Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  variant   Variant    @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  movements Movement[]
+  layers    Layer[]
+  incidents Incident[]
+
+  @@unique([variantId, branchId])
+  @@index([branchId])
+}
+
+model Reason {
+  id        String     @id
+  name      String
+  isEntry   Boolean
+  active    Boolean    @default(true)
+  movements Movement[]
+}
+
+model Movement {
+  id            Int                @id @default(autoincrement())
+  stockId       Int
+  operatorId    String
+  reasonId      String
+  kind          MovementKind
+  before        Int
+  quantity      Int
+  after         Int
+  occurredAt    DateTime           @default(now()) @db.Timestamptz(3)
+  notes         String?
+  salePrice     Decimal?           @db.Decimal
+  originalId    Int?
+  stock         Stock              @relation(fields: [stockId], references: [id], onDelete: Restrict)
+  operator      Operator           @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  reason        Reason             @relation(fields: [reasonId], references: [id], onDelete: Restrict)
+  original      Movement?          @relation("LinkedMovements", fields: [originalId], references: [id], onDelete: Restrict)
+  related       Movement[]         @relation("LinkedMovements")
+  layers        Layer[]
+  allocations   Allocation[]
+  incidents     Incident[]
+  confirmations CostConfirmation[]
+
+  @@index([stockId, occurredAt, id])
+  @@index([originalId, kind])
+  @@index([operatorId])
+  @@index([reasonId])
+}
+
+// An original receipt uses its movement ID as its FIFO sequence.
+model Layer {
+  id                 Int          @id @default(autoincrement())
+  stockId            Int
+  movementId         Int
+  originalLayerId    Int?
+  sourceAllocationId Int?
+  receivedAt         DateTime     @db.Timestamptz(3)
+  originSequence     Int
+  unitCost           Decimal      @db.Decimal
+  quantity           Int
+  remaining          Int
+  stock              Stock        @relation(fields: [stockId], references: [id], onDelete: Restrict)
+  movement           Movement     @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  originalLayer      Layer?       @relation("LayerOrigin", fields: [originalLayerId], references: [id], onDelete: Restrict)
+  derived            Layer[]      @relation("LayerOrigin")
+  allocations        Allocation[]
+  sourceAllocation   Allocation?  @relation("LayerSource", fields: [sourceAllocationId], references: [id], onDelete: Restrict)
+
+  @@index([stockId, receivedAt, originSequence, id])
+  @@index([movementId])
+  @@index([originalLayerId])
+  @@index([sourceAllocationId])
+}
+
+model Allocation {
+  id           Int      @id @default(autoincrement())
+  movementId   Int
+  layerId      Int
+  quantity     Int
+  movement     Movement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  layer        Layer    @relation(fields: [layerId], references: [id], onDelete: Restrict)
+  restorations Layer[]  @relation("LayerSource")
+
+  @@unique([movementId, layerId])
+  @@index([layerId])
+}
+
+model Incident {
+  id           Int               @id @default(autoincrement())
+  kind         String
+  description  String
+  stockId      Int
+  operatorId   String
+  originalId   Int?
+  quantity     Int?
+  status       IncidentStatus    @default(OPEN)
+  reportedAt   DateTime          @default(now()) @db.Timestamptz(3)
+  stock        Stock             @relation(fields: [stockId], references: [id], onDelete: Restrict)
+  operator     Operator          @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  original     Movement?         @relation(fields: [originalId], references: [id], onDelete: Restrict)
+  confirmation CostConfirmation?
+
+  @@index([stockId, status])
+  @@index([operatorId])
+  @@index([originalId])
+}
+
+model CostConfirmation {
+  id            Int      @id @default(autoincrement())
+  incidentId    Int      @unique
+  movementId    Int
+  operatorId    String
+  previousCost  Decimal? @db.Decimal
+  confirmedCost Decimal  @db.Decimal
+  reason        String
+  confirmedAt   DateTime @default(now()) @db.Timestamptz(3)
+  incident      Incident @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  movement      Movement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  operator      Operator @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+
+  @@index([movementId])
+  @@index([operatorId])
+}

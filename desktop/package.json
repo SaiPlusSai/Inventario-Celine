@@ -1,0 +1,23 @@
+{
+  "name": "@seline/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./contract": { "types": "./src/contract.ts" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "lint": "eslint .",
+    "test:e2e": "playwright test -c playwright.config.ts"
+  },
+  "dependencies": {
+    "@seline/backend": "0.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^22.15.0",
+    "electron": "^45.8.2",
+    "typescript": "~5.9.3"
+  }
+}

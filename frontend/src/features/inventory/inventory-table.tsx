@@ -1,0 +1,27 @@
+import { useState } from 'react'
+import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table'
+
+export function InventoryTable<Row>({ data, columns, page = 0, pageSize = 30, rowKey, label }: {
+  data: Row[]; columns: ColumnDef<Row>[]; page?: number; pageSize?: number; rowKey: (row: Row) => string; label: string
+}) {
+  'use no memo'
+  const [sorting, setSorting] = useState<SortingState>([])
+  const table = useReactTable({
+    data, columns, getRowId: rowKey, state: { sorting }, onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(),
+  })
+  return <div className="access-table-wrap"><table className="inventory-table" aria-label={label}>
+    <thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => {
+      const sorted = header.column.getIsSorted()
+      const title = flexRender(header.column.columnDef.header, header.getContext())
+      return <th key={header.id} scope="col" aria-sort={sorted ? sorted === 'asc' ? 'ascending' : 'descending' : undefined}>
+        {header.column.getCanSort() ? <button type="button" className="inventory-sort" onClick={header.column.getToggleSortingHandler()}>
+          {title}{sorted && <span aria-hidden="true">{sorted === 'asc' ? ' ↑' : ' ↓'}</span>}
+        </button> : title}
+      </th>
+    })}</tr>)}</thead>
+    <tbody>{table.getRowModel().rows.slice(page * pageSize, (page + 1) * pageSize).map(row => <tr key={row.id}>
+      {row.getVisibleCells().map(cell => <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
+    </tr>)}</tbody>
+  </table></div>
+}

@@ -1,0 +1,30 @@
+{
+  "name": "seline-inventario",
+  "version": "0.1.0",
+  "private": true,
+  "main": "desktop/dist/main.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "dev": "npm run build && electron .",
+    "start": "electron .",
+    "typecheck": "npm run build --workspace backend && npm run typecheck --workspaces",
+    "lint": "npm run lint --workspaces && eslint eslint.config.mjs",
+    "test": "npm test --workspace frontend && npm test --workspace backend",
+    "test:e2e": "npm run build && npm run test:e2e --workspace desktop"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^22.15.0",
+    "eslint": "^9.39.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.49.0"
+  },
+  "workspaces": [
+    "frontend",
+    "backend",
+    "desktop"
+  ]
+}
