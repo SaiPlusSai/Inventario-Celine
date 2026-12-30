@@ -17,8 +17,9 @@ context: |
   Frontend: React, TypeScript estricto, Vite, Tailwind CSS 4, shadcn/ui con Base UI
   para nuevas primitivas, Lucide React, TanStack Table y Query, React Hook Form,
   Zod, React Router y Recharts cuando corresponda. Evitar dependencias redundantes.
-  Design System centralizado y componentes accesibles, reutilizables y coherentes
-  con Figma y la identidad fucsia y roja aprobada. Optimizar para escritorio y Electron.
+  Aplicar el estándar visual obligatorio de openspec/specs/sistema-diseno-seline/spec.md
+  a todas las fases con interfaz. El sistema de diseño de Seline centraliza las
+  decisiones visuales. Figma se consulta en modo lectura como referencia.
   Consultar al trabajar en frontend las skills frontend-design, vercel-react-best-practices
   y vercel-composition-patterns. Aplicar web-design-guidelines en revisiones pertinentes.
   Separar presentación, negocio y servicios NestJS. Cubrir estados, interacciones y errores.
@@ -34,10 +35,13 @@ rules:
     - Describir alcance, criterios de aceptación y decisiones pendientes de aprobación.
   specs:
     - Especificar reglas confirmadas y escenarios verificables.
+    - Para interfaces, enlazar el estándar visual de Seline y definir escenarios verificables de consistencia, usabilidad, accesibilidad y adaptación a 1366 × 768 y 1280 × 720.
   design:
     - Documentar el impacto en Windows, uso offline, seguridad y memoria cuando corresponda.
+    - Para interfaces, identificar los componentes y tokens que se reutilizarán y justificar las incorporaciones al sistema de diseño.
   tasks:
     - Planificar la evidencia verificable, el informe de cierre y la aprobación de fase.
+    - Para interfaces, incluir la revisión visual y funcional en las resoluciones objetivo y la documentación de componentes nuevos cuando corresponda.
 
 operations:
   apply:

@@ -1,35 +1,37 @@
-import { Activity, RotateCw } from 'lucide-react'
-import { Button } from '../components/button'
-import { useServiceStatus } from '../features/service-status/use-service-status'
+import { ArrowLeftRight, ArrowUpRight, Boxes, Shirt } from 'lucide-react'
+import { Link } from 'react-router'
 
-export function WorkspacePage() {
-  const service = useServiceStatus()
-  const state = service.isFetching ? 'loading' : service.isError ? 'error' : 'ready'
-  const labels = {
-    loading: 'Comprobando conexión…',
-    error: 'Servicio local no disponible',
-    ready: 'Servicio local disponible',
-  }
+const editorial = new URL('../features/access/assets/login-editorial.png', import.meta.url).href
 
+const shortcuts = [
+  { to: '/productos', title: 'Productos', description: 'Consulta prendas, fotografías y variantes.', icon: Shirt },
+  { to: '/inventario', title: 'Inventario', description: 'Revisa las existencias de tu sucursal.', icon: Boxes },
+  { to: '/movimientos', title: 'Movimientos', description: 'Consulta las entradas, salidas y traslados.', icon: ArrowLeftRight },
+]
+
+export function WorkspacePage({ inventoryAvailable = false }: { inventoryAvailable?: boolean }) {
   return (
     <>
-      <h1>Panel de trabajo</h1>
-      <p className="intro">Consulta la conexión con el servicio de esta aplicación.</p>
-      <section className="status-card" aria-labelledby="status-title">
-        <div className="status-icon"><Activity aria-hidden="true" size={23} /></div>
-        <div className="status-copy">
-          <h2 id="status-title">Estado del sistema</h2>
-          <div role="status" className={`status ${state}`}>
-            <span aria-hidden="true" />
-            {labels[state]}
-          </div>
-          {state === 'error' && <p>{service.error?.message}</p>}
+      <section className="workspace-hero" aria-labelledby="workspace-title">
+        <div className="workspace-intro">
+          <p className="workspace-brand">Seline Colección de Melvi Franco</p>
+          <h1 id="workspace-title">Panel de trabajo</h1>
+          <p>{inventoryAvailable
+            ? 'Consulta tu catálogo y organiza el inventario de la boutique.'
+            : 'Accede a las herramientas disponibles de Seline.'}</p>
         </div>
-        <Button type="button" onClick={() => void service.refetch()} disabled={service.isFetching}>
-          <RotateCw size={16} aria-hidden="true" />
-          Verificar conexión
-        </Button>
+        <img src={editorial} alt="" width={1024} height={1280} />
       </section>
+      {inventoryAvailable && <section className="workspace-shortcuts" aria-labelledby="shortcuts-title">
+        <h2 id="shortcuts-title">Accesos directos</h2>
+        <div className="shortcut-grid">
+          {shortcuts.map(({ to, title, description, icon: Icon }) => <Link key={to} to={to} className="shortcut">
+            <span className="shortcut-icon"><Icon size={21} aria-hidden="true" /></span>
+            <span><strong>{title}</strong><small>{description}</small></span>
+            <ArrowUpRight size={17} aria-hidden="true" />
+          </Link>)}
+        </div>
+      </section>}
     </>
   )
 }

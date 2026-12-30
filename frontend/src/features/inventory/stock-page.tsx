@@ -1,7 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Button } from '../../components/button'
+import { DetailDialog } from '../../components/detail-dialog'
+import { PageHeading } from '../../components/page-heading'
+import { Pagination } from '../../components/pagination'
+import { ViewState } from '../../components/view-state'
 import { InventoryForm, MoneyField } from './inventory-form'
 import { InventoryTable } from './inventory-table'
 import { field, formatDate, inventoryCall, stockLabel, type Snapshot, type Stock } from './inventory-service'
@@ -20,8 +24,8 @@ function StockOptions({ stocks }: { stocks: Stock[] }) {
     <option value={stock.id} key={stock.id}>{stockLabel(stock)}</option>)}</>
 }
 
-function MovementForm({ snapshot, mode, initialStock, shipment, refresh }: {
-  snapshot: Snapshot; mode: Mode; initialStock?: number; shipment?: number; refresh: () => Promise<unknown>
+function MovementForm({ snapshot, mode, initialStock, shipment, refresh, close }: {
+  snapshot: Snapshot; mode: Mode; initialStock?: number; shipment?: number; refresh: () => Promise<unknown>; close: () => void
 }) {
   const [stockId, setStockId] = useState(initialStock ?? 0)
   const [quantity, setQuantity] = useState('')
@@ -38,7 +42,9 @@ function MovementForm({ snapshot, mode, initialStock, shipment, refresh }: {
     ? stock.quantity + (isIncrease ? Number(quantity) : -Number(quantity)) : undefined
   const reasons = snapshot.reasons.filter(reason => reason.isEntry === (mode === 'entry') && !dedicated.includes(reason.id))
   return <section className="inventory-card">
-    <h2>{actionLabels[mode]}</h2>
+    <div className="panel-heading"><h2>{actionLabels[mode]}</h2>
+      <Button type="button" tone="quiet" onClick={close}>Cerrar operación</Button>
+    </div>
     <InventoryForm label="Confirmar movimiento" done={async () => {
       await refresh()
       setQuantity('')
@@ -113,6 +119,7 @@ export function StockPage({ snapshot, panel, canMove, canConfirm, refresh, histo
     || stock.variant.product.code.toLowerCase().includes(search.trim().toLowerCase()))
   const [correction, setCorrection] = useState<number>()
   const [detail, setDetail] = useState<number>()
+  const detailTrigger = useRef<HTMLButtonElement | null>(null)
   const shown = snapshot.history.find(move => move.id === detail)
   const stockColumns: ColumnDef<Stock>[] = [
     { id: 'product', accessorFn: stock => stock.variant.product.name, header: 'Producto', cell: ({ row }) => <>
@@ -120,37 +127,39 @@ export function StockPage({ snapshot, panel, canMove, canConfirm, refresh, histo
     </> },
     { id: 'color', accessorFn: stock => stock.variant.color, header: 'Color' },
     { id: 'size', accessorFn: stock => stock.variant.size, header: 'Talla' },
-    { accessorKey: 'quantity', header: 'Stock' },
+    { accessorKey: 'quantity', header: 'Stock', cell: ({ row }) =>
+      <span className="stock-value" data-empty={row.original.quantity === 0}>{row.original.quantity}</span> },
   ]
   if (canMove) stockColumns.push({ id: 'actions', header: 'Acciones', cell: ({ row: { original: stock } }) =>
     <button type="button" className="access-link" aria-label={`Mover stock de ${stockLabel(stock)}`}
       onClick={() => setMovementForm({ mode, stockId: stock.id })}>{actionLabels[mode]}</button> })
   return <>
-    <div className="inventory-heading"><h1>{panel === 'stock' ? 'Inventario' : 'Movimientos'}</h1>
-      {panel === 'stock' && canMove && <div className="inventory-actions">
+    <PageHeading title={panel === 'stock' ? 'Inventario' : 'Movimientos'}
+      description={panel === 'stock' ? 'Consulta las existencias por variante en la sucursal activa.' : 'Revisa el historial de entradas, salidas y traslados de la sucursal.'}>
+      {panel === 'stock' && canMove && <>
         <Button onClick={() => setMovementForm({ mode: 'entry' })}><ArrowDownToLine size={16} aria-hidden="true" /> Aumentar stock</Button>
-        <Button onClick={() => setMovementForm({ mode: 'issue' })}><ArrowUpFromLine size={16} aria-hidden="true" /> Reducir stock</Button>
-      </div>}
-    </div>
+        <Button tone="secondary" onClick={() => setMovementForm({ mode: 'issue' })}><ArrowUpFromLine size={16} aria-hidden="true" /> Reducir stock</Button>
+      </>}
+    </PageHeading>
     {filters}
     {panel === 'stock' && <>
+      {movementForm && <MovementForm key={`${movementForm.mode}:${movementForm.stockId}:${movementForm.shipment}`}
+        snapshot={snapshot} mode={movementForm.mode} initialStock={movementForm.stockId} shipment={movementForm.shipment}
+        refresh={refresh} close={() => setMovementForm(undefined)} />}
       <section className="inventory-card">
         <div className="inventory-filters">
           <label>Buscar variante<input type="search" value={search} onChange={event => { setSearch(event.target.value); setStockPage(0) }} /></label>
           {canMove && <>
             <label>Operación<select value={mode} onChange={event => setMode(event.target.value as Mode)}>
               {Object.entries(actionLabels).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
-            </select></label><Button onClick={() => setMovementForm({ mode })}>Abrir operación</Button>
+            </select></label><Button tone="secondary" onClick={() => setMovementForm({ mode })}>Abrir operación</Button>
           </>}
         </div>
         <InventoryTable data={stockRows} columns={stockColumns} page={stockPage} pageSize={12} rowKey={stock => String(stock.id)} label="Existencias" />
-        {!stockRows.length && <p className="inventory-empty">No hay variantes para mostrar.</p>}
-        <div className="access-pagination">
-          <button className="access-link" type="button" disabled={!stockPage} onClick={() => setStockPage(stockPage - 1)}>Anterior</button>
-          <span>Página {stockPage + 1} de {Math.max(1, Math.ceil(stockRows.length / 12))}</span>
-          <button className="access-link" type="button" disabled={(stockPage + 1) * 12 >= stockRows.length}
-            onClick={() => setStockPage(stockPage + 1)}>Siguiente</button>
-        </div>
+        {!stockRows.length && <ViewState kind="empty">No hay variantes para mostrar.</ViewState>}
+        <Pagination page={stockPage + 1} total={Math.max(1, Math.ceil(stockRows.length / 12))}
+          previous={stockPage ? () => setStockPage(stockPage - 1) : undefined}
+          next={(stockPage + 1) * 12 < stockRows.length ? () => setStockPage(stockPage + 1) : undefined} />
       </section>
       {snapshot.pending.length > 0 && <section className="inventory-card">
         <h2>Traslados pendientes</h2>
@@ -161,9 +170,6 @@ export function StockPage({ snapshot, panel, canMove, canConfirm, refresh, histo
           {canMove && item.direction === 'incoming' && <Button onClick={() => setMovementForm({ mode: 'receive', shipment: item.id })}>Recibir</Button>}
         </li>)}</ul>
       </section>}
-      {movementForm && <><button type="button" className="access-link" onClick={() => setMovementForm(undefined)}>Cerrar operación</button>
-        <MovementForm key={`${movementForm.mode}:${movementForm.stockId}:${movementForm.shipment}`}
-          snapshot={snapshot} mode={movementForm.mode} initialStock={movementForm.stockId} shipment={movementForm.shipment} refresh={refresh} /></>}
       {snapshot.incidents.length > 0 && <section className="inventory-card">
         <h2>Devoluciones pendientes de costo</h2>
         {snapshot.incidents.map(incident => <div className="incident-row" key={incident.id}>
@@ -179,25 +185,28 @@ export function StockPage({ snapshot, panel, canMove, canConfirm, refresh, histo
       </section>}
     </>}
     {panel === 'history' && <section className="inventory-card">
-      <div className="access-table-wrap"><table className="inventory-table">
+      <div className="access-table-wrap"><table className="inventory-table" aria-label="Historial de movimientos">
         <thead><tr><th scope="col">Movimiento</th><th scope="col">Variante</th><th scope="col">Motivo</th>
-          <th scope="col">Cantidad</th><th scope="col">Saldo</th><th scope="col">Fecha</th><th scope="col">Acciones</th></tr></thead>
+          <th scope="col" className="number-cell">Cantidad</th><th scope="col">Saldo</th><th scope="col">Fecha</th><th scope="col">Acciones</th></tr></thead>
         <tbody>{snapshot.history.map(move => <tr key={move.id}>
           <td><strong>#{move.id}</strong><small>{movementTitles[move.kind] ?? move.kind}</small></td>
-          <td>{stockLabel(move.stock)}</td><td>{move.reason.name}</td><td>{move.quantity}</td><td>{move.before} → {move.after}</td>
+          <td>{stockLabel(move.stock)}</td><td>{move.reason.name}</td><td className="number-cell">{move.quantity}</td><td>{move.before} → {move.after}</td>
           <td>{formatDate(move.occurredAt)}</td><td><button type="button" className="access-link"
-            aria-label={`Detalle del movimiento ${move.id}`} onClick={() => { setDetail(move.id); setCorrection(undefined) }}>Detalle</button></td>
+            aria-label={`Detalle del movimiento ${move.id}`} onClick={event => {
+              detailTrigger.current = event.currentTarget
+              setDetail(move.id)
+              setCorrection(undefined)
+            }}>Detalle</button></td>
         </tr>)}</tbody>
       </table></div>
-      {!snapshot.history.length && <p className="inventory-empty">Todavía no hay movimientos en esta sucursal.</p>}
-      <div className="access-pagination">
-        <button type="button" className="access-link" disabled={!historyPage} onClick={() => setHistoryPage(historyPage - 1)}>Anterior</button>
-        <span>Página {historyPage + 1}</span>
-        <button type="button" className="access-link" disabled={!snapshot.hasNext} onClick={() => setHistoryPage(historyPage + 1)}>Siguiente</button>
-      </div>
+      {!snapshot.history.length && <ViewState kind="empty">No hay movimientos que coincidan con la consulta de esta sucursal.</ViewState>}
+      <Pagination page={historyPage + 1}
+        previous={historyPage ? () => setHistoryPage(historyPage - 1) : undefined}
+        next={snapshot.hasNext ? () => setHistoryPage(historyPage + 1) : undefined} />
     </section>}
-    {panel === 'history' && shown && <section className="inventory-card">
-      <h2>Movimiento #{shown.id}</h2><p>{stockLabel(shown.stock)} · {shown.operator.username ?? 'Operador sin nombre'}</p>
+    {panel === 'history' && <DetailDialog open={Boolean(shown)} title={shown ? `Movimiento #${shown.id}` : 'Detalle del movimiento'}
+      closeLabel="Cerrar movimiento" returnFocus={detailTrigger} onClose={() => { setDetail(undefined); setCorrection(undefined) }}>
+      {shown && <><p>{stockLabel(shown.stock)} · {shown.operator.username ?? 'Operador sin nombre'}</p>
       {shown.notes && <p>{shown.notes}</p>}
       {shown.salePrice !== null && <p>Precio aplicado por unidad: {shown.salePrice}</p>}
       {(shown.originalId || shown.related.length > 0) && <p>Movimientos vinculados: {[
@@ -208,12 +217,13 @@ export function StockPage({ snapshot, panel, canMove, canConfirm, refresh, histo
           <li key={i}>{quantity} unidades a {layer.unitCost} · Ingreso #{layer.originSequence} · {formatDate(layer.receivedAt)}</li>)}
       </ul>}
       {canMove && ['ENTRY', 'ISSUE', 'SALE', 'RETURN', 'TRANSFER_OUT', 'EXCHANGE_OUT'].includes(shown.kind)
-        && !shown.related.some(move => move.kind.startsWith('REVERSAL')) && <Button type="button"
+        && !shown.related.some(move => move.kind.startsWith('REVERSAL')) && <Button type="button" tone="danger"
         onClick={() => setCorrection(shown.id)}>Revertir movimiento</Button>}
       {correction === shown.id && <InventoryForm label="Confirmar reversión" done={refresh} action={data =>
         inventoryCall({ action: 'reverse', originalId: shown.id, notes: field(data, 'notes') })}>
         <label>Motivo de reversión<textarea name="notes" maxLength={600} required /></label>
       </InventoryForm>}
-    </section>}
+      </>}
+    </DetailDialog>}
   </>
 }

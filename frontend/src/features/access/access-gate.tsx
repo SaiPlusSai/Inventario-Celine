@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
 import type { Session } from '@seline/desktop/contract'
 import { Button } from '../../components/button'
+import { ViewState } from '../../components/view-state'
 import { AccessLayout, CredentialsForm } from './credentials-form'
 import { requestAccess } from './access-service'
 
@@ -37,11 +38,11 @@ export function AccessGate({ children }: { children: (context?: AccessContext) =
     return () => window.clearTimeout(timer)
   }, [expiresAt, queryClient, refetch])
 
-  if (state.isPending) return <AccessLayout><p role="status">Comprobando acceso…</p></AccessLayout>
+  if (state.isPending) return <AccessLayout><ViewState kind="loading">Comprobando acceso…</ViewState></AccessLayout>
 
   if (state.error) return <AccessLayout>
     <h1>Acceso local</h1>
-    <p className="intro" role="alert">{state.error.message}</p>
+    <ViewState kind="error">{state.error.message}</ViewState>
     <div className="access-form"><Button onClick={() => void state.refetch()} disabled={state.isFetching}>
       {state.isFetching ? 'Comprobando…' : 'Volver a intentar'}
     </Button></div>

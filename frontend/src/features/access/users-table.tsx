@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel,
   useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table'
 import type { AdminData } from '@seline/desktop/contract'
+import { Pagination } from '../../components/pagination'
 
 type User = AdminData['users'][number]
 
@@ -67,10 +68,8 @@ export function UsersTable({ data, edit, currentUsername }: { data: AdminData; e
         {row.getVisibleCells().map(cell => <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
       </tr>) : <tr><td colSpan={columns.length}>No hay usuarios que coincidan con los filtros.</td></tr>}</tbody>
     </table></div>
-    <div className="access-pagination">
-      <button type="button" className="access-link" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>Anterior</button>
-      <span aria-live="polite">Página {table.getState().pagination.pageIndex + 1} de {Math.max(1, table.getPageCount())}</span>
-      <button type="button" className="access-link" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>Siguiente</button>
-    </div>
+    <Pagination page={table.getState().pagination.pageIndex + 1} total={Math.max(1, table.getPageCount())}
+      previous={table.getCanPreviousPage() ? () => table.previousPage() : undefined}
+      next={table.getCanNextPage() ? () => table.nextPage() : undefined} />
   </section>
 }

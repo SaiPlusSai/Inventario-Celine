@@ -21,7 +21,9 @@ it('muestra la carga, permite recuperarse de un error y navegar', async () => {
       <MemoryRouter><App /></MemoryRouter>
     </QueryClientProvider>,
   )
-  expect(screen.getByRole('status').textContent).toContain('Comprobando')
+  expect(screen.queryByText('Estado del sistema')).toBeNull()
+  await userEvent.click(screen.getByRole('link', { name: 'Configuración' }))
+  expect(screen.getByRole('heading', { name: 'Configuración' })).toBeTruthy()
   await screen.findByText('Servicio local no disponible')
   await userEvent.click(screen.getByRole('button', { name: 'Verificar conexión' }))
   await screen.findByText('Servicio local disponible')

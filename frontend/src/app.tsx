@@ -1,11 +1,16 @@
-import { useState } from 'react'
-import { ArrowLeftRight, Boxes, CircleHelp, LayoutDashboard, LogOut, Shirt, Users } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { ArrowLeftRight, Boxes, CircleHelp, LayoutDashboard, MapPin, Settings, Shirt, Users } from 'lucide-react'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
 import { AboutPage } from './pages/about-page'
 import { WorkspacePage } from './pages/workspace-page'
+import { SettingsPage } from './pages/settings-page'
 import { AccessGate, type AccessContext } from './features/access/access-gate'
-import { AdminPage, canManage } from './features/access/admin-page'
-import { InventoryPage } from './features/inventory/inventory-page'
+import { canManage } from './features/access/access-permissions'
+import { UserProfileMenu } from './components/user-profile-menu'
+import { ViewState } from './components/view-state'
+
+const AdminPage = lazy(() => import('./features/access/admin-page').then(module => ({ default: module.AdminPage })))
+const InventoryPage = lazy(() => import('./features/inventory/inventory-page').then(module => ({ default: module.InventoryPage })))
 
 export function App() {
   if (!window.seline?.access) return <Shell />
@@ -44,19 +49,15 @@ function Shell({ access, needsConfiguration }: { access?: AccessContext; needsCo
             <NavLink to="/movimientos"><ArrowLeftRight size={18} aria-hidden="true" /> Movimientos</NavLink>
           </>}
           {canManage(session) && <NavLink to="/acceso"><Users size={18} aria-hidden="true" /> Administración de acceso</NavLink>}
+          <NavLink to="/configuracion"><Settings size={18} aria-hidden="true" /> Configuración</NavLink>
           <NavLink to="/acerca"><CircleHelp size={18} aria-hidden="true" /> Acerca del sistema</NavLink>
         </nav>
-        {access && <div className="sidebar-session">
-          <strong>{access.session.username}</strong><p>{access.session.role}</p>
-          <button type="button" onClick={() => void access.logout().catch(() => undefined)}>
-            <LogOut size={16} aria-hidden="true" /> Cerrar sesión
-          </button>
-        </div>}
+        {access && <UserProfileMenu username={access.session.username} role={access.session.role} onLogout={access.logout} />}
       </aside>
       <main id="content" tabIndex={-1}>
         <header className="topbar">
           <span>Gestión de inventario</span>
-          {session && <label className="branch-picker">Sucursal activa
+          {session && <label className="branch-picker"><span><MapPin size={16} aria-hidden="true" /> Sucursal activa</span>
             <select value={session.activeBranchId ?? ''} disabled={changing || session.branches.length < 2}
               onChange={event => void changeBranch(event.target.value)}>
               <option value="" disabled>Selecciona una sucursal</option>
@@ -68,9 +69,10 @@ function Shell({ access, needsConfiguration }: { access?: AccessContext; needsCo
           {changing && <p aria-live="polite">Cambiando sucursal…</p>}
           {error && <p role="alert" className="access-error">{error}</p>}
           {needsConfiguration && <p className="local-setup-note">Configura PostgreSQL local y vuelve a abrir la aplicación para habilitar el acceso.</p>}
-          <Routes>
-            <Route path="/" element={<WorkspacePage />} />
+          <Suspense fallback={<ViewState kind="loading">Cargando vista…</ViewState>}><Routes>
+            <Route path="/" element={<WorkspacePage inventoryAvailable={Boolean(inventory)} />} />
             <Route path="/acerca" element={<AboutPage />} />
+            <Route path="/configuracion" element={<SettingsPage />} />
             {inventory && <>
               <Route path="/productos" element={<InventoryPage key="catalog" session={inventory} panel="catalog" />} />
               <Route path="/inventario" element={<InventoryPage key={'stock' + inventory.activeBranchId} session={inventory} panel="stock" />} />
@@ -78,7 +80,7 @@ function Shell({ access, needsConfiguration }: { access?: AccessContext; needsCo
             </>}
             {access && canManage(session) && <Route path="/acceso" element={<AdminPage session={access.session} sessionEnded={access.logout} />} />}
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          </Routes></Suspense>
         </div>
       </main>
     </div>

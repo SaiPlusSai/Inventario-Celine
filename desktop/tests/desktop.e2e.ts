@@ -2,6 +2,7 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
+import { captureAtDesktopSizes } from './visual-evidence'
 
 const appRoot = resolve(__dirname, '../..')
 
@@ -37,6 +38,7 @@ test('informa un fallo real de arranque cuando el puerto está ocupado', async (
       await expect(page.getByRole('alert')).toContainText(`El puerto local ${port} está ocupado`)
       await expect(page.getByRole('button', { name: 'Volver a intentar' })).toBeEnabled()
       await page.screenshot({ path: test.info().outputPath('error.png') })
+      await captureAtDesktopSizes(page, test.info(), 'error-acceso')
     } finally {
       await desktop.close()
     }

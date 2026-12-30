@@ -38,7 +38,9 @@ export function CredentialsForm({ setupCount, submit }: {
   return (
     <AccessLayout>
       <h1>{title}</h1>
-      {setup && <p className="intro">Crea la cuenta del administrador general de esta instalación.</p>}
+      <p className="intro">{setup
+        ? 'Crea la cuenta del administrador general de esta instalación.'
+        : 'Ingresa con tu cuenta para acceder al inventario.'}</p>
       <form className="access-form" onSubmit={onSubmit} noValidate>
         <label>Usuario
           <input {...register('username', { required: 'Escribe tu usuario.', pattern: {

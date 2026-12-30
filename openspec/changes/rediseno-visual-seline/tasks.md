@@ -1,0 +1,6 @@
+- [x] 1. Auditar todas las rutas, sus estados y piezas de interfaz.
+- [x] 2. Renovar el sistema de diseño, el acceso, la navegación y páginas generales.
+- [x] 3. Aplicar el sistema a productos, inventario, movimientos y administración de acceso.
+- [x] 4. Validar TypeScript, ESLint, compilación y pruebas existentes.
+- [x] 5. Capturar y revisar las pantallas en Electron y las dos resoluciones objetivo.
+- [x] 6. Documentar la evidencia y validar OpenSpec en modo estricto.

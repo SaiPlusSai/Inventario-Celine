@@ -1,11 +1,22 @@
+import { Monitor } from 'lucide-react'
+import { PageHeading } from '../components/page-heading'
+
 export function AboutPage() {
   return (
     <>
-      <h1>Acerca del sistema</h1>
+      <PageHeading title="Acerca del sistema" />
       <section className="about-card">
-        <h2>Seline Colección de Melvi Franco</h2>
-        <p>Aplicación de escritorio para la gestión de inventario de la boutique.</p>
-        <p>El servicio de esta aplicación funciona en el equipo local.</p>
+        <div className="about-brand">
+          <div className="brand-name">Seline<span aria-hidden="true">.</span></div>
+          <p>Colección de Melvi Franco</p>
+        </div>
+        <div className="about-copy">
+          <span className="status-icon"><Monitor size={22} aria-hidden="true" /></span>
+          <div>
+            <h2>Aplicación de escritorio</h2>
+            <p>Gestiona el inventario de la boutique. El servicio funciona en el equipo local.</p>
+          </div>
+        </div>
       </section>
     </>
   )

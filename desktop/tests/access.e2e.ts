@@ -1,6 +1,7 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { resolve } from 'node:path'
 import { isolatedAccessDatabase } from '../../backend/tests/access-db-fixture'
+import { captureAtDesktopSizes } from './visual-evidence'
 
 const connection = process.env.SELINE_ACCESS_TEST_DATABASE_URL
 
@@ -16,6 +17,7 @@ test('configura el acceso, administra un usuario, cambia sucursal y cambia de cu
     const page = await app.firstWindow()
     await app.context().setOffline(true)
     await expect(page.getByRole('heading', { name: 'Configurar acceso' })).toBeVisible()
+    await captureAtDesktopSizes(page, testInfo, 'configuracion')
     await page.getByRole('textbox', { name: 'Usuario', exact: true }).focus()
     await page.keyboard.type('admin.local')
     await page.keyboard.press('Tab')
@@ -30,6 +32,7 @@ test('configura el acceso, administra un usuario, cambia sucursal y cambia de cu
     expect(await page.locator('.access-photo img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
     expect(await page.locator('.access-mark img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
     await page.screenshot({ path: testInfo.outputPath('login.png') })
+    await captureAtDesktopSizes(page, testInfo, 'acceso')
     await page.getByRole('textbox', { name: 'Usuario', exact: true }).fill('admin.local')
     await page.getByLabel('Contraseña', { exact: true }).fill('Frase local de prueba 34')
     await page.getByRole('button', { name: 'Iniciar sesión' }).click()
@@ -42,6 +45,7 @@ test('configura el acceso, administra un usuario, cambia sucursal y cambia de cu
     await page.getByRole('link', { name: 'Administración de acceso' }).click()
     await expect(page.getByRole('table', { name: 'Cuentas locales' })).toBeVisible()
     await page.getByRole('button', { name: 'Roles', exact: true }).click()
+    await captureAtDesktopSizes(page, testInfo, 'roles')
     await page.getByLabel('Nombre del rol').fill('Operación')
     await page.getByRole('button', { name: 'Crear rol' }).click()
     await expect(page.getByText('Cambios guardados.')).toBeVisible()
@@ -57,8 +61,20 @@ test('configura el acceso, administra un usuario, cambia sucursal y cambia de cu
     await expect(page.getByRole('cell', { name: 'admin.local' })).toHaveCount(0)
     await page.getByLabel('Buscar usuario').clear()
     await page.screenshot({ path: testInfo.outputPath('usuarios.png') })
+    await captureAtDesktopSizes(page, testInfo, 'usuarios')
+    await page.getByRole('button', { name: 'Permisos', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Permisos registrados' })).toBeVisible()
+    await captureAtDesktopSizes(page, testInfo, 'permisos')
 
-    await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+    const profile = page.getByRole('button', { name: 'Menú de perfil de admin.local' })
+    await profile.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem', { name: 'Cerrar sesión' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(profile).toBeFocused()
+    await profile.click()
+    await expect(page.getByText('Administrador general', { exact: true })).toBeVisible()
+    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click()
     await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible()
     await page.getByRole('textbox', { name: 'Usuario', exact: true }).fill('operadora')
     await page.getByLabel('Contraseña', { exact: true }).fill('Otra frase de prueba 56')

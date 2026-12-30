@@ -2,18 +2,11 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AdminData, Session } from '@seline/desktop/contract'
 import { Button } from '../../components/button'
+import { PageHeading } from '../../components/page-heading'
+import { ViewState } from '../../components/view-state'
 import { AccessError, requestAccess } from './access-service'
 import { UsersTable } from './users-table'
-
-export const userPermission = 'access.users.manage'
-export const rolePermission = 'access.roles.manage'
-export const createPermission = 'access.permissions.manage'
-
-export function canManage(session?: Session) {
-  return Boolean(session?.permissions.some(permission =>
-    [userPermission, rolePermission, createPermission].includes(permission),
-  ))
-}
+import { createPermission, rolePermission, userPermission } from './access-permissions'
 
 function value(form: FormData, name: string) { return String(form.get(name) ?? '') }
 
@@ -86,9 +79,10 @@ export function AdminPage({ session, sessionEnded }: { session: Session; session
     queryKey: ['access-admin', session.username], queryFn: () => requestAccess('admin', undefined),
     retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   })
-  if (query.isPending) return <p role="status">Cargando administración…</p>
+  if (query.isPending) return <><PageHeading title="Administración de acceso" />
+    <ViewState kind="loading">Cargando administración…</ViewState></>
   if (query.error) return <section>
-    <h1>Administración de acceso</h1><p role="alert" className="intro">{query.error.message}</p>
+    <PageHeading title="Administración de acceso" /><ViewState kind="error">{query.error.message}</ViewState>
     <div className="access-form">{query.error instanceof AccessError && query.error.status === 401
       ? <Button onClick={() => void sessionEnded()}>Volver a iniciar sesión</Button>
       : <Button onClick={() => void query.refetch()}>Volver a intentar</Button>}</div>
@@ -99,7 +93,7 @@ export function AdminPage({ session, sessionEnded }: { session: Session; session
   const refresh = async () => { await query.refetch({ throwOnError: true }) }
 
   return <>
-    <h1>Administración de acceso</h1>
+    <PageHeading title="Administración de acceso" description="Administra las cuentas, los roles y los permisos de la boutique." />
     <div role="group" aria-label="Secciones de acceso" className="access-tabs">
       {session.permissions.includes(userPermission) && <button type="button" aria-pressed={panel === 'users'} onClick={() => setPanel('users')}>Usuarios</button>}
       {session.permissions.includes(rolePermission) && <button type="button" aria-pressed={panel === 'roles'} onClick={() => setPanel('roles')}>Roles</button>}
@@ -107,7 +101,7 @@ export function AdminPage({ session, sessionEnded }: { session: Session; session
     </div>
     {panel === 'users' && <>
       <UsersTable data={data} edit={setEditUser} currentUsername={session.username} />
-      <section className="access-card">
+      <section className="access-card user-editor">
         <h2>{current ? `Editar a ${current.username}` : 'Crear usuario'}</h2>
         {current && <button className="access-link" type="button" onClick={() => setEditUser(null)}>Cancelar edición</button>}
         <SaveForm key={current?.id ?? 'create'} label={current ? 'Guardar usuario' : 'Crear usuario'} saved={refresh} action={form => {

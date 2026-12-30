@@ -1,7 +1,11 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ImageOff, Plus } from 'lucide-react'
+import { Camera, Plus, Settings2, Shirt } from 'lucide-react'
 import { Button } from '../../components/button'
+import { DetailDialog } from '../../components/detail-dialog'
+import { PageHeading } from '../../components/page-heading'
+import { Pagination } from '../../components/pagination'
+import { ViewState } from '../../components/view-state'
 import type { ColumnDef } from '@tanstack/react-table'
 import { requestAccess } from '../access/access-service'
 import { InventoryForm, MoneyField } from './inventory-form'
@@ -10,14 +14,15 @@ import { field, inventoryCall, type Catalog, type Product, type Reason, type Ref
 
 type Refresh = () => Promise<unknown>
 
-function ProductImage({ id }: { id?: string }) {
+function ProductImage({ id, name }: { id?: string; name?: string }) {
   const photo = useQuery({
     queryKey: ['inventory', 'photo', id], enabled: Boolean(id),
     queryFn: () => id ? requestAccess('inventoryPhotoRead', { photoId: id }) : null,
     retry: false, staleTime: 60000,
   })
-  return <span className="product-thumbnail">{photo.data?.src ? <img src={photo.data.src} alt="" />
-    : <ImageOff aria-hidden="true" size={18} />}</span>
+  return <span className="product-thumbnail">{photo.data?.src
+    ? <img src={photo.data.src} alt={name ?? ''} />
+    : <Shirt aria-hidden="true" size={22} />}</span>
 }
 
 function ProductEditor({ product, catalog, refresh, saved }: {
@@ -45,7 +50,7 @@ function ProductEditor({ product, catalog, refresh, saved }: {
       })
       savedId.current = result.id
     }}>
-      <div className="inventory-fields">
+      <div className="inventory-fields product-fields">
         <label>Código comercial<input name="code" defaultValue={product?.code} required maxLength={100} /></label>
         <label>Nombre<input name="name" defaultValue={product?.name} required maxLength={100} /></label>
         <label>Categoría<select name="category" defaultValue={product?.category.id ?? ''} required>
@@ -75,7 +80,7 @@ function ProductEditor({ product, catalog, refresh, saved }: {
     {product && <div className="photo-section">
       <h3>Fotografías locales</h3>
       <div className="photo-strip">{product.photos.map(photo => <ProductImage key={photo.id} id={photo.id} />)}</div>
-      <Button type="button" disabled={photoBusy} onClick={async () => {
+      <Button tone="secondary" type="button" disabled={photoBusy} onClick={async () => {
         setPhotoBusy(true)
         setPhotoStatus('')
         try {
@@ -83,7 +88,7 @@ function ProductEditor({ product, catalog, refresh, saved }: {
           if (result.saved) { await refresh(); setPhotoStatus('Fotografía guardada.') }
         } catch (error) { setPhotoStatus(error instanceof Error ? error.message : 'No se pudo guardar la foto.') }
         finally { setPhotoBusy(false) }
-      }}>{photoBusy ? 'Cargando…' : 'Añadir fotografía'}</Button>
+      }}><Camera size={17} aria-hidden="true" /> {photoBusy ? 'Cargando…' : 'Añadir fotografía'}</Button>
       {photoStatus && <p role="status">{photoStatus}</p>}
     </div>}
   </section>
@@ -131,13 +136,14 @@ export function CatalogPage({ catalog, canEdit, refresh }: { catalog: Catalog; c
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
   const [viewing, setViewing] = useState<string | null>(null)
+  const detailTrigger = useRef<HTMLButtonElement | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const products = catalog.products.filter(product =>
     (!category || product.category.id === category) && [product.name, product.code, product.brand?.name]
       .some(value => value?.toLowerCase().includes(search.trim().toLowerCase())))
   const product = catalog.products.find(item => item.id === selected)
   const detail = catalog.products.find(item => item.id === viewing)
-  const columns: ColumnDef<Product>[] = [
+  const columns = useMemo<ColumnDef<Product>[]>(() => [
     { accessorKey: 'name', header: 'Producto', cell: ({ row: { original: item } }) =>
       <div className="product-name"><ProductImage id={item.photos[0]?.id} />
         <span><strong>{item.name}</strong><small>{item.code}</small></span></div> },
@@ -147,47 +153,55 @@ export function CatalogPage({ catalog, canEdit, refresh }: { catalog: Catalog; c
     { accessorKey: 'salePrice', header: 'Precio', enableSorting: false },
     { id: 'actions', header: 'Acciones', cell: ({ row: { original: item } }) => <>
       <button className="access-link" type="button" aria-label={`Ver ${item.name}`}
-        onClick={() => { setViewing(item.id); setSelected(null) }}>Ver</button>
+        onClick={event => {
+          detailTrigger.current = event.currentTarget
+          setViewing(item.id)
+          setSelected(null)
+        }}>Ver</button>
       {canEdit && <button className="access-link" type="button" aria-label={`Editar ${item.name}`}
         onClick={() => { setViewing(null); setSelected(item.id) }}>Editar</button>}
     </> },
-  ]
+  ], [canEdit])
   return <>
-    <div className="inventory-heading"><h1>Productos</h1>
-      {canEdit && <Button onClick={() => { setSelected('new'); setShowSettings(false) }}><Plus size={16} aria-hidden="true" /> Nuevo producto</Button>}
-    </div>
+    <PageHeading title="Productos" description="Consulta el catálogo, sus fotografías y variantes.">
+      {canEdit && <>
+        <Button tone="secondary" type="button" aria-expanded={showSettings}
+          onClick={() => setShowSettings(!showSettings)}><Settings2 size={17} aria-hidden="true" /> Categorías, marcas y motivos</Button>
+        <Button onClick={() => { setSelected('new'); setShowSettings(false) }}><Plus size={17} aria-hidden="true" /> Nuevo producto</Button>
+      </>}
+    </PageHeading>
+    {showSettings && <div className="inventory-grid"><TaxonomyForm kind="category" items={catalog.categories} refresh={refresh} />
+      <TaxonomyForm kind="brand" items={catalog.brands} refresh={refresh} /><ReasonForm reasons={catalog.reasons} refresh={refresh} /></div>}
+    {canEdit && selected && <><button className="access-link" type="button" onClick={() => setSelected(null)}>Cerrar formulario</button>
+      {catalog.categories.length ? <ProductEditor key={selected} product={product} catalog={catalog} refresh={refresh} saved={setSelected} />
+        : <ViewState kind="empty">Crea una categoría antes de registrar el primer producto.</ViewState>}</>}
     <section className="inventory-card">
       <div className="inventory-filters">
         <label>Buscar producto<input type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(0) }} /></label>
         <label>Categoría<select value={category} onChange={event => { setCategory(event.target.value); setPage(0) }}>
           <option value="">Todas</option>{catalog.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
-        {canEdit && <button className="access-link" type="button" aria-expanded={showSettings}
-          onClick={() => setShowSettings(!showSettings)}>Categorías, marcas y motivos</button>}
       </div>
       <InventoryTable data={products} columns={columns} page={page} pageSize={8} rowKey={item => item.id} label="Productos" />
-      {!products.length && <p className="inventory-empty">No hay productos para mostrar.</p>}
-      <div className="access-pagination">
-        <button className="access-link" type="button" disabled={!page} onClick={() => setPage(page - 1)}>Anterior</button>
-        <span>Página {page + 1} de {Math.max(1, Math.ceil(products.length / 8))}</span>
-        <button className="access-link" type="button" disabled={(page + 1) * 8 >= products.length} onClick={() => setPage(page + 1)}>Siguiente</button>
-      </div>
+      {!products.length && <ViewState kind="empty">No hay productos que coincidan con los filtros.</ViewState>}
+      <Pagination page={page + 1} total={Math.max(1, Math.ceil(products.length / 8))}
+        previous={page ? () => setPage(page - 1) : undefined}
+        next={(page + 1) * 8 < products.length ? () => setPage(page + 1) : undefined} />
     </section>
-    {detail && <section className="inventory-card">
-      <div className="inventory-heading"><h2>{detail.name}</h2>
-        <button type="button" className="access-link" onClick={() => setViewing(null)}>Cerrar detalle</button>
-      </div>
-      <p>{detail.description || detail.code}</p>
-      <ul className="inventory-list">{detail.variants.map(variant => <li key={variant.id}>
-        <span>{variant.color} / {variant.size}{variant.code ? ` · ${variant.code}` : ''}</span>
-        <strong>{variant.salePrice ?? detail.salePrice}</strong>
-      </li>)}</ul>
-      <div className="photo-strip">{detail.photos.map(photo => <ProductImage key={photo.id} id={photo.id} />)}</div>
-    </section>}
-    {showSettings && <div className="inventory-grid"><TaxonomyForm kind="category" items={catalog.categories} refresh={refresh} />
-      <TaxonomyForm kind="brand" items={catalog.brands} refresh={refresh} /><ReasonForm reasons={catalog.reasons} refresh={refresh} /></div>}
-    {canEdit && selected && <><button className="access-link" type="button" onClick={() => setSelected(null)}>Cerrar formulario</button>
-      {catalog.categories.length ? <ProductEditor key={selected} product={product} catalog={catalog} refresh={refresh} saved={setSelected} />
-        : <p className="inventory-empty">Crea una categoría antes de registrar el primer producto.</p>}</>}
+    <DetailDialog open={Boolean(detail)} title={detail?.name ?? 'Detalle del producto'}
+      closeLabel="Cerrar detalle" returnFocus={detailTrigger} onClose={() => setViewing(null)}>
+      {detail && <div className="product-detail">
+        <div className="photo-strip">{detail.photos.length
+          ? detail.photos.map(photo => <ProductImage key={photo.id} id={photo.id} name={detail.name} />)
+          : <ProductImage />}</div>
+        <div>
+          <p>{detail.description || detail.code}</p>
+          <ul className="inventory-list">{detail.variants.map(variant => <li key={variant.id}>
+            <span>{variant.color} / {variant.size}{variant.code ? ` · ${variant.code}` : ''}</span>
+            <strong>{variant.salePrice ?? detail.salePrice}</strong>
+          </li>)}</ul>
+        </div>
+      </div>}
+    </DetailDialog>
   </>
 }
