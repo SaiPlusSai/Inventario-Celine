@@ -14,9 +14,9 @@ export function UserProfileMenu({ username, role, onLogout }: {
         <ChevronUp className="profile-chevron" size={16} aria-hidden="true" />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner className="profile-positioner" side="top" align="start" sideOffset={8}>
+        <Menu.Positioner className="profile-positioner" side="top" align="start" sideOffset={4}>
           <Menu.Popup className="profile-popup">
-            <div className="profile-role"><span>Rol</span><strong>{role}</strong></div>
+            <div className="profile-role">{role}</div>
             <Menu.Separator className="profile-separator" />
             <Menu.Item className="profile-item" onClick={() => void onLogout().catch(() => undefined)}>
               <LogOut size={17} aria-hidden="true" /> Cerrar sesión

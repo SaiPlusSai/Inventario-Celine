@@ -47,14 +47,39 @@ describe.skipIf(!connection)('Inventario API PostgreSQL', () => {
     const category = (await inventory({ action: 'taxonomy', kind: 'category', name: 'Blusas' })).data
     const brand = (await inventory({ action: 'taxonomy', kind: 'brand', name: 'Azahar' })).data
     const values = { action: 'product', name: 'Blusa Ada', code: 'BL-01', categoryId: category.id,
-      brandId: brand.id, variants: [{ color: 'Rosa', size: 'M' }, { color: 'Rosa', size: 'L' }] }
-    expect((await inventory({ ...values, salePrice: '12.250' })).status).toBe(400)
-    expect((await inventory({ ...values, salePrice: '12.25' })).status).toBe(200)
+      brandId: brand.id, variants: [{ color: 'Rosa', size: 'M', salePrice: '12.25' }, { color: 'Rosa', size: 'L', salePrice: '13.00' }] }
+    expect((await inventory({ ...values, variants: [{ color: 'Rosa', size: 'M', salePrice: '12.250' }] })).status).toBe(400)
+    expect((await inventory(values)).status).toBe(200)
     const catalog = (await inventory({ action: 'catalog' })).data
     expect(catalog.products).toHaveLength(1)
+    expect((await inventory({ action: 'taxonomyList', kind: 'category' })).data)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ id: category.id, _count: { products: 1 } })]))
+    expect((await inventory({ action: 'taxonomyDetail', kind: 'brand', id: brand.id })).data)
+      .toMatchObject({ id: brand.id, _count: { products: 1 } })
+    expect((await inventory({ action: 'taxonomyDelete', kind: 'category', id: category.id })).status).toBe(409)
+    expect((await inventory({ action: 'taxonomyDelete', kind: 'brand', id: brand.id })).status).toBe(409)
+    for (const kind of ['category', 'brand']) {
+      const unused = (await inventory({ action: 'taxonomy', kind, name: 'Temporal' })).data
+      expect((await inventory({ action: 'taxonomyDelete', kind, id: unused.id })).status).toBe(200)
+      expect((await inventory({ action: 'taxonomyDetail', kind, id: unused.id })).status).toBe(404)
+    }
+    expect((await call('roles', { name: 'Consulta catálogo' }, token)).status).toBe(201)
+    const readerDirectory = (await call('admin', undefined, token)).data
+    const readerRole = readerDirectory.roles.find((role: { name: string }) => role.name === 'Consulta catálogo').id
+    expect((await call('grants', { roleId: readerRole, permissionId: 'inventory.read', granted: true }, token)).status).toBe(201)
+    expect((await call('users', { username: 'consulta.catalogo', password, roleId: readerRole, branchId: first.id }, token)).status).toBe(201)
+    const reader = (await call('login', { username: 'consulta.catalogo', password })).token
+    expect((await call('inventory', { action: 'taxonomyList', kind: 'category' }, reader)).status).toBe(200)
+    expect((await call('inventory', { action: 'taxonomyDelete', kind: 'category', id: category.id }, reader)).status).toBe(403)
+    expect((await call('inventory', { action: 'taxonomy', kind: 'brand', name: 'No autorizado' }, reader)).status).toBe(403)
+    expect((await inventory({ action: 'catalog', page: 0, categoryId: category.id, brandId: brand.id })).data.total).toBe(1)
+    expect((await inventory({ action: 'catalog', page: 0, brandId: 'missing-brand' })).data.total).toBe(0)
+    expect((await inventory({ action: 'reasonsList' })).data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ isEntry: true }), expect.objectContaining({ isEntry: false }),
+    ]))
     const created = catalog.products[0]
-    expect((await inventory({ ...values, id: created.id, name: 'Blusa Ada editada', salePrice: '12.25',
-      variants: created.variants.map((v: { id: string; color: string; size: string }) => ({ id: v.id, color: v.color, size: v.size })) })).status).toBe(200)
+    expect((await inventory({ ...values, id: created.id, name: 'Blusa Ada editada',
+      variants: created.variants.map((v: { id: string; color: string; size: string; salePrice: string }) => ({ id: v.id, color: v.color, size: v.size, salePrice: v.salePrice })) })).status).toBe(200)
 
     let origin = await snapshot(first.id)
     const stockId = origin.stocks.find((row: { variant: { size: string } }) => row.variant.size === 'M').id

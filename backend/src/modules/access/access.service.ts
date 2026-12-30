@@ -10,7 +10,7 @@ import { inventoryPermissions } from '../inventory/inventory-input'
 
 type Input<T extends keyof typeof accessInputs> = z.infer<(typeof accessInputs)[T]>
 export const accessConfig = Symbol('accessConfig')
-export type AccessConfig = { transportKey?: string; databaseUrl?: string }
+export type AccessConfig = { transportKey?: string; databaseUrl?: string; onQueryDuration?: (ms: number) => void }
 export const administratorRole = 'general-administrator'
 const controls = ['access.users.manage', 'access.roles.manage', 'access.permissions.manage']
 const idleMs = 30 * 60 * 1000
@@ -27,7 +27,7 @@ export class AccessService implements OnModuleDestroy {
   private passwordBusy = false
 
   constructor(@Inject(accessConfig) config: AccessConfig) {
-    if (config.databaseUrl) this.client = createDatabase(config.databaseUrl)
+    if (config.databaseUrl) this.client = createDatabase(config.databaseUrl, config.onQueryDuration)
   }
 
   async onModuleDestroy() {
@@ -120,11 +120,19 @@ export class AccessService implements OnModuleDestroy {
   }
 
   private async view(operator: Operator, selected: string | null) {
-    const branches = operator.roleId === administratorRole
+    const branches = await this.visibleBranches(operator)
+    return this.sessionView(operator, branches, selected)
+  }
+
+  private async visibleBranches(operator: Operator) {
+    return operator.roleId === administratorRole
       ? await this.db.branch.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, name: true } })
       : operator.branchId
         ? await this.db.branch.findMany({ where: { id: operator.branchId }, select: { id: true, name: true } })
         : []
+  }
+
+  private sessionView(operator: Operator, branches: { id: string; name: string }[], selected: string | null) {
     return {
       username: operator.username,
       role: operator.role.name,
@@ -142,9 +150,19 @@ export class AccessService implements OnModuleDestroy {
   async identity(authorization: string | undefined, permission?: string, touch = true) {
     const digest = this.sessionDigest(authorization)
     const now = new Date()
-    const stored = await this.db.localSession.findUnique({
-      where: { digest }, include: { operator: { select: identitySelect } },
-    })
+    const [stored] = await this.db.$queryRaw<{ expiresAt: Date; activeBranchId: string | null; operator: Operator }[]>`
+      SELECT s."expiresAt", s."activeBranchId", jsonb_build_object(
+        'id', u.id, 'username', u.username, 'enabled', u.enabled, 'branchId', u."branchId", 'roleId', u."roleId",
+        'role', jsonb_build_object('name', r.name, 'grants', COALESCE((
+          SELECT jsonb_agg(jsonb_build_object('permissionId', g."permissionId"))
+          FROM "RolePermission" g WHERE g."roleId" = r.id
+        ), '[]'::jsonb))
+      ) AS operator
+      FROM "LocalSession" s
+      JOIN "Operator" u ON u.id = s."operatorId"
+      JOIN "Role" r ON r.id = u."roleId"
+      WHERE s.digest = ${digest}
+    `
     if (!stored || stored.expiresAt <= now || !stored.operator.enabled || !stored.operator.username) {
       throw new UnauthorizedException('La sesión terminó. Inicia sesión de nuevo.')
     }
@@ -181,13 +199,17 @@ export class AccessService implements OnModuleDestroy {
   }
 
   async selectBranch(authorization: string | undefined, branchId: string) {
-    const { digest, operator, expiresAt } = await this.identity(authorization)
+    const { digest, operator } = await this.identity(authorization, undefined, false)
     this.assertScope(operator, branchId)
-    const branch = await this.db.branch.findUnique({ where: { id: branchId }, select: { id: true } })
-    if (!branch) throw new NotFoundException('No se encontró la sucursal.')
-    const updated = await this.db.localSession.updateMany({ where: { digest }, data: { activeBranchId: branchId } })
+    const branches = await this.visibleBranches(operator)
+    if (!branches.some(branch => branch.id === branchId)) throw new NotFoundException('No se encontró la sucursal.')
+    const now = new Date()
+    const expiresAt = new Date(now.getTime() + idleMs)
+    const updated = await this.db.localSession.updateMany({
+      where: { digest, expiresAt: { gt: now } }, data: { activeBranchId: branchId, expiresAt },
+    })
     if (updated.count !== 1) throw new UnauthorizedException('La sesión terminó.')
-    return { ...await this.view(operator, branchId), expiresAt }
+    return { ...this.sessionView(operator, branches, branchId), expiresAt }
   }
 
   async currentBranch(authorization: string | undefined, branchId: string) {

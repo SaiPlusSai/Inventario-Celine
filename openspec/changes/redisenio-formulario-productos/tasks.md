@@ -1,0 +1,5 @@
+- [x] 1. Revisar las reglas existentes de productos, variantes y precios.
+- [x] 2. Reorganizar el editor con ayudas, tarjetas y tokens visuales.
+- [x] 3. Mantener acciones fijas y desplazamiento interno del modal.
+- [x] 4. Actualizar la prueba de Electron y validar el flujo.
+- [x] 5. Completar las comprobaciones finales y guardar evidencia visual.

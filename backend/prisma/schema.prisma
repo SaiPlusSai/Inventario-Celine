@@ -105,7 +105,7 @@ model Product {
   description String?
   categoryId  String
   brandId     String?
-  salePrice   Decimal        @db.Decimal
+  salePrice   Decimal?       @db.Decimal
   category    Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   brand       Brand?         @relation(fields: [brandId], references: [id], onDelete: Restrict)
   variants    Variant[]

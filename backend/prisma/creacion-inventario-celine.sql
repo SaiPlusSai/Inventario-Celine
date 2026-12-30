@@ -494,3 +494,5 @@ WHERE "Role".id = 'general-administrator'
 ON CONFLICT DO NOTHING;
 
 COMMIT;
+-- Price is now recorded per variant; preserve legacy product prices.
+ALTER TABLE "Product" ALTER COLUMN "salePrice" DROP NOT NULL;

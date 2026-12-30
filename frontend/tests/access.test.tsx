@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CredentialsForm } from '../src/features/access/credentials-form'
 
 afterEach(cleanup)
+
+it('muestra la identidad de Seline si la fotografía no carga', () => {
+  const { container } = render(<CredentialsForm submit={vi.fn()} />)
+  const panel = container.querySelector('.access-photo')!
+  fireEvent.error(panel.querySelector('img')!)
+  expect(panel.querySelector('img')).toBeNull()
+  expect(panel).toHaveProperty('textContent', 'Seline.Colección de Melvi Franco')
+  expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeTruthy()
+})
 
 it('valida campos, mantiene el foco y muestra el rechazo del inicio local', async () => {
   const user = userEvent.setup()

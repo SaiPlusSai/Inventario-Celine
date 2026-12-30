@@ -4,6 +4,7 @@ import { isolatedAccessDatabase } from '../../backend/tests/access-db-fixture'
 import { captureAtDesktopSizes } from './visual-evidence'
 
 const connection = process.env.SELINE_ACCESS_TEST_DATABASE_URL
+const appRoot = process.env.SELINE_TEST_APP_ARCHIVE ?? resolve(__dirname, '../..')
 
 test('configura el acceso, administra un usuario, cambia sucursal y cambia de cuenta sin Internet', async () => {
   const testInfo = test.info()
@@ -11,7 +12,7 @@ test('configura el acceso, administra un usuario, cambia sucursal y cambia de cu
   test.setTimeout(90_000)
   const DATABASE_URL = isolatedAccessDatabase(connection!)
   const app = await electron.launch({
-    args: [resolve(__dirname, '../..')], env: { ...process.env, DATABASE_URL, SELINE_API_PORT: '0' },
+    args: [appRoot], env: { ...process.env, DATABASE_URL, SELINE_API_PORT: '0' },
   })
   try {
     const page = await app.firstWindow()
@@ -29,10 +30,18 @@ test('configura el acceso, administra un usuario, cambia sucursal y cambia de cu
 
     await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible()
     await expect(page.locator('.access-photo img')).toHaveJSProperty('complete', true)
+    await expect(page.locator('.access-photo')).toHaveAttribute('data-photo', 'ready')
+    await expect(page.locator('.access-photo img')).toHaveCSS('object-fit', 'cover')
     expect(await page.locator('.access-photo img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
     expect(await page.locator('.access-mark img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
     await page.screenshot({ path: testInfo.outputPath('login.png') })
     await captureAtDesktopSizes(page, testInfo, 'acceso')
+    await page.locator('.access-photo img').dispatchEvent('error')
+    await expect(page.locator('.access-photo-fallback')).toBeVisible()
+    await expect(page.locator('.access-photo img')).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('login-fallback.png') })
+    await page.reload()
+    await expect(page.locator('.access-photo')).toHaveAttribute('data-photo', 'ready')
     await page.getByRole('textbox', { name: 'Usuario', exact: true }).fill('admin.local')
     await page.getByLabel('Contraseña', { exact: true }).fill('Frase local de prueba 34')
     await page.getByRole('button', { name: 'Iniciar sesión' }).click()
@@ -87,7 +96,7 @@ test('configura el acceso, administra un usuario, cambia sucursal y cambia de cu
   }
 
   const restarted = await electron.launch({
-    args: [resolve(__dirname, '../..')], env: { ...process.env, DATABASE_URL, SELINE_API_PORT: '0' },
+    args: [appRoot], env: { ...process.env, DATABASE_URL, SELINE_API_PORT: '0' },
   })
   try {
     const page = await restarted.firstWindow()

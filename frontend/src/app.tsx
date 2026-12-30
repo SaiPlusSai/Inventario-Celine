@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { ArrowLeftRight, Boxes, CircleHelp, LayoutDashboard, MapPin, Settings, Shirt, Users } from 'lucide-react'
+import { ArrowLeftRight, Boxes, CircleHelp, Folder, LayoutDashboard, MapPin, Settings, Shirt, Tag, Users } from 'lucide-react'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
 import { AboutPage } from './pages/about-page'
 import { WorkspacePage } from './pages/workspace-page'
@@ -11,6 +11,7 @@ import { ViewState } from './components/view-state'
 
 const AdminPage = lazy(() => import('./features/access/admin-page').then(module => ({ default: module.AdminPage })))
 const InventoryPage = lazy(() => import('./features/inventory/inventory-page').then(module => ({ default: module.InventoryPage })))
+const TaxonomyPage = lazy(() => import('./features/inventory/taxonomy-page').then(module => ({ default: module.TaxonomyPage })))
 
 export function App() {
   if (!window.seline?.access) return <Shell />
@@ -41,10 +42,13 @@ function Shell({ access, needsConfiguration }: { access?: AccessContext; needsCo
           <div className="brand-name">Seline<span aria-hidden="true">.</span></div>
           <p>Colección de Melvi Franco</p>
         </div>
+        <div className="sidebar-scroll">
         <nav aria-label="Navegación principal">
           <NavLink to="/" end><LayoutDashboard size={18} aria-hidden="true" /> Panel de trabajo</NavLink>
           {inventory && <>
             <NavLink to="/productos"><Shirt size={18} aria-hidden="true" /> Productos</NavLink>
+            <NavLink to="/categorias"><Folder size={18} aria-hidden="true" /> Categorías</NavLink>
+            <NavLink to="/marcas"><Tag size={18} aria-hidden="true" /> Marcas</NavLink>
             <NavLink to="/inventario"><Boxes size={18} aria-hidden="true" /> Inventario</NavLink>
             <NavLink to="/movimientos"><ArrowLeftRight size={18} aria-hidden="true" /> Movimientos</NavLink>
           </>}
@@ -52,6 +56,7 @@ function Shell({ access, needsConfiguration }: { access?: AccessContext; needsCo
           <NavLink to="/configuracion"><Settings size={18} aria-hidden="true" /> Configuración</NavLink>
           <NavLink to="/acerca"><CircleHelp size={18} aria-hidden="true" /> Acerca del sistema</NavLink>
         </nav>
+        </div>
         {access && <UserProfileMenu username={access.session.username} role={access.session.role} onLogout={access.logout} />}
       </aside>
       <main id="content" tabIndex={-1}>
@@ -75,6 +80,10 @@ function Shell({ access, needsConfiguration }: { access?: AccessContext; needsCo
             <Route path="/configuracion" element={<SettingsPage />} />
             {inventory && <>
               <Route path="/productos" element={<InventoryPage key="catalog" session={inventory} panel="catalog" />} />
+              <Route path="/categorias" element={<TaxonomyPage key="category" kind="category"
+                username={inventory.username} canEdit={inventory.permissions.includes('inventory.catalog.manage')} />} />
+              <Route path="/marcas" element={<TaxonomyPage key="brand" kind="brand"
+                username={inventory.username} canEdit={inventory.permissions.includes('inventory.catalog.manage')} />} />
               <Route path="/inventario" element={<InventoryPage key={'stock' + inventory.activeBranchId} session={inventory} panel="stock" />} />
               <Route path="/movimientos" element={<InventoryPage key={'history' + inventory.activeBranchId} session={inventory} panel="history" />} />
             </>}

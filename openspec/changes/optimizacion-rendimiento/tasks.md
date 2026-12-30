@@ -1,0 +1,4 @@
+- [x] 1. Medir la versión base y la conexión con Supabase.
+- [x] 2. Acotar las lecturas, el cambio de sucursal y los datos transferidos al renderer.
+- [x] 3. Optimizar el arranque y documentar las garantías de caché.
+- [x] 4. Ejecutar pruebas y publicar resultados comparativos.

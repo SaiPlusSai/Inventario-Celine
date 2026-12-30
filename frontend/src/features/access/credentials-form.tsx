@@ -1,12 +1,13 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '../../components/button'
+import { editorialPhoto } from './access-artwork'
 
-const editorial = new URL('./assets/login-editorial.png', import.meta.url).href
 const mark = new URL('./assets/login-mark.svg?no-inline', import.meta.url).href
 
 export function AccessLayout({ children }: { children: ReactNode }) {
+  const [photoState, setPhotoState] = useState<'loading' | 'ready' | 'unavailable'>('loading')
   return (
     <div className="access-layout">
       <main className="access-main">
@@ -16,7 +17,14 @@ export function AccessLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="access-content">{children}</div>
       </main>
-      <div className="access-photo" aria-hidden="true"><img src={editorial} alt="" /></div>
+      <div className="access-photo" data-photo={photoState} aria-hidden="true">
+        {photoState !== 'ready' && <div className="access-photo-fallback">
+          <span className="brand-name">Seline<span>.</span></span>
+          <span>Colección de Melvi Franco</span>
+        </div>}
+        {photoState !== 'unavailable' && <img src={editorialPhoto} alt="" width={1024} height={1280}
+          decoding="async" onLoad={() => setPhotoState('ready')} onError={() => setPhotoState('unavailable')} />}
+      </div>
     </div>
   )
 }

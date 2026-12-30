@@ -1,7 +1,7 @@
 import { ArrowLeftRight, ArrowUpRight, Boxes, Shirt } from 'lucide-react'
 import { Link } from 'react-router'
 
-const editorial = new URL('../features/access/assets/login-editorial.png', import.meta.url).href
+import { editorialPhoto } from '../features/access/access-artwork'
 
 const shortcuts = [
   { to: '/productos', title: 'Productos', description: 'Consulta prendas, fotografías y variantes.', icon: Shirt },
@@ -20,7 +20,7 @@ export function WorkspacePage({ inventoryAvailable = false }: { inventoryAvailab
             ? 'Consulta tu catálogo y organiza el inventario de la boutique.'
             : 'Accede a las herramientas disponibles de Seline.'}</p>
         </div>
-        <img src={editorial} alt="" width={1024} height={1280} />
+        <img src={editorialPhoto} alt="" width={1024} height={1280} />
       </section>
       {inventoryAvailable && <section className="workspace-shortcuts" aria-labelledby="shortcuts-title">
         <h2 id="shortcuts-title">Accesos directos</h2>

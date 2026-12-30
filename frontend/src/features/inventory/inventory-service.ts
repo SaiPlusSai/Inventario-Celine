@@ -5,12 +5,12 @@ export type Reference = { id: string; name: string }
 export type Reason = Reference & { isEntry: boolean; active: boolean }
 export type Variant = { id: string; color: string; size: string; code: string | null; salePrice: string | null }
 export type Product = Reference & {
-  code: string; description: string | null; salePrice: string; category: Reference; brand: Reference | null
+  code: string; description: string | null; salePrice: string | null; category: Reference; brand: Reference | null
   variants: Variant[]; photos: { id: string }[]
 }
-export type Catalog = { products: Product[]; categories: Reference[]; brands: Reference[]; reasons: Reason[] }
+export type Catalog = { products: Product[]; categories: Reference[]; brands: Reference[]; total: number }
 export type Stock = { id: number; branchId: string; variantId: string; quantity: number; variant: Variant & {
-  product: { name: string; code: string; salePrice: string }
+  product: { name: string; code: string; salePrice: string | null }
 } }
 type Layer = { receivedAt: string; unitCost: string; quantity: number; originSequence: number }
 export type Movement = {
@@ -20,7 +20,7 @@ export type Movement = {
   layers: Layer[]; allocations: { quantity: number; layer: Layer }[]
 }
 export type Snapshot = {
-  stocks: Stock[]; history: Movement[]; hasNext: boolean; reasons: Reason[]
+  stocks: Stock[]; stockTotal: number; history: Movement[]; hasNext: boolean; reasons: Reason[]
   pending: { id: number; variantId: string; product: string; color: string; size: string; date: string;
     direction: 'incoming' | 'outgoing'; quantity: number }[]
   incidents: { id: number; quantity: number; description: string; stock: Stock }[]
@@ -32,6 +32,7 @@ export async function inventoryCall<T>(input: InventoryInput): Promise<T> {
 export const field = (data: FormData, name: string) => String(data.get(name) ?? '').trim()
 export const stockLabel = (stock: Stock) => `${stock.variant.product.name} · ${stock.variant.color} / ${stock.variant.size}`
 export const moneyPattern = '[0-9]+([.][0-9]{1,2})?'
-export const formatDate = (date: string) => new Intl.DateTimeFormat('es', {
+const dateFormat = new Intl.DateTimeFormat('es', {
   dateStyle: 'short', timeStyle: 'short',
-}).format(new Date(date))
+})
+export const formatDate = (date: string) => dateFormat.format(new Date(date))

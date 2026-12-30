@@ -1,0 +1,3 @@
+- [x] 1. Actualizar formulario y validación de precios por variante.
+- [x] 2. Preparar migración compatible y conservar datos históricos.
+- [x] 3. Actualizar pruebas de producto y consumo de precios.

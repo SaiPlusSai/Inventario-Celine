@@ -1,0 +1,4 @@
+- [x] 1. Integrar la navegación contextual en el sidebar compartido.
+- [x] 2. Compartir filtros y consulta del catálogo y retirar el panel de contenido.
+- [x] 3. Actualizar el estándar visual y las pruebas Electron.
+- [x] 4. Validar compilación, pruebas, reinicio y capturas.

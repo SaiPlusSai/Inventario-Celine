@@ -1,0 +1,3 @@
+- [x] 1. Reorganizar encabezado, filtros y presentación de columnas.
+- [x] 2. Aplicar estilos adaptables y mantener las acciones existentes.
+- [x] 3. Validar compilación, pruebas y capturas de Electron en ambas resoluciones.

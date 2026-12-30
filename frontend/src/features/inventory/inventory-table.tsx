@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table'
+import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState, type OnChangeFn } from '@tanstack/react-table'
 
-export function InventoryTable<Row>({ data, columns, page = 0, pageSize = 30, rowKey, label }: {
+export function InventoryTable<Row>({ data, columns, page = 0, pageSize = 30, rowKey, label, serverSort }: {
   data: Row[]; columns: ColumnDef<Row>[]; page?: number; pageSize?: number; rowKey: (row: Row) => string; label: string
+  serverSort?: { state: SortingState; change: OnChangeFn<SortingState> }
 }) {
   'use no memo'
   const [sorting, setSorting] = useState<SortingState>([])
   const table = useReactTable({
-    data, columns, getRowId: rowKey, state: { sorting }, onSortingChange: setSorting,
+    data, columns, getRowId: rowKey, state: { sorting: serverSort?.state ?? sorting },
+    onSortingChange: serverSort?.change ?? setSorting, manualSorting: Boolean(serverSort), enableMultiSort: false,
     getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(),
   })
   return <div className="access-table-wrap"><table className="inventory-table" aria-label={label}>

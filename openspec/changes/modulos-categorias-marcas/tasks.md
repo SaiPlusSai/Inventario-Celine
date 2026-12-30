@@ -1,0 +1,4 @@
+- [x] 1. Incorporar consultas y eliminación protegida con permisos existentes.
+- [x] 2. Crear rutas, pantallas y enlaces independientes y retirar la navegación contextual.
+- [x] 3. Actualizar pruebas y estándar de navegación Seline.
+- [x] 4. Validar API, Electron, compilación y OpenSpec y guardar capturas.

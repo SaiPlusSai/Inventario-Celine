@@ -90,10 +90,11 @@ async function queryStatus(): Promise<ServiceStatus> {
 async function run() {
   await app.whenReady()
   // This authenticated, read-only request checks both the local server and the configured database.
-  const initialAccess = await access.request('state', undefined)
-  if (initialAccess.ok) logStartup('Supabase respondió a la consulta de acceso.')
-  else if (backend) logStartup(initialAccess.message)
-  let firstAccess: typeof initialAccess | undefined = initialAccess
+  let firstAccess: ReturnType<typeof access.request> | undefined = access.request('state', undefined).then(result => {
+    if (result.ok) logStartup('PostgreSQL respondió a la consulta de acceso.')
+    else if (backend) logStartup(result.message)
+    return result
+  })
   if (closing) return
 
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))

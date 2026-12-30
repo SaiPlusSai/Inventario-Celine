@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Headers, HttpCode, Inject,
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Headers, HttpCode, Inject,
   Post, UnprocessableEntityException, UseFilters, UseGuards } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { AccessDatabaseFilter, DesktopGuard } from '../access/access.controller'
 import { AccessService, administratorRole } from '../access/access.service'
 import { parseMoney } from '../../infrastructure/database'
@@ -9,15 +9,18 @@ import { InventoryPersistence, InventoryRuleError } from '../../infrastructure/i
 import { inventoryInput, inventoryPermissions, type InventoryCommand } from './inventory-input'
 
 const [readPermission, catalogPermission, movementPermission] = inventoryPermissions
-const catalogActions = ['product', 'taxonomy', 'reason', 'photoAdd']
-const readActions = ['catalog', 'snapshot', 'photoRead']
+const catalogActions = ['product', 'taxonomy', 'taxonomyDelete', 'reason', 'reasonsList', 'photoAdd']
+const readActions = ['catalog', 'snapshot', 'photoRead', 'productDetail', 'stockOptions', 'taxonomyList', 'taxonomyDetail']
+const taxonomySelect = { id: true, name: true, _count: { select: { products: true } } } as const
 const productInclude = {
-  variants: { orderBy: [{ color: 'asc' }, { size: 'asc' }] },
+  variants: { select: { id: true, color: true, size: true, code: true, salePrice: true }, orderBy: [{ color: 'asc' }, { size: 'asc' }] },
   photos: { select: { id: true }, orderBy: { id: 'asc' } },
   category: true,
   brand: true,
 } satisfies Prisma.ProductInclude
-const stockLabel = { variant: { include: { product: { select: { name: true, code: true, salePrice: true } } } } } as const
+const stockLabel = { variant: { select: { id: true, color: true, size: true, code: true, salePrice: true,
+  product: { select: { name: true, code: true, salePrice: true } },
+} } } as const
 const builtInReasons = ['sale', 'transfer-in', 'transfer-out', 'exchange-in', 'exchange-out',
   'adjustment-in', 'adjustment-out', 'customer-return']
 
@@ -51,13 +54,44 @@ export class InventoryController {
     const db = this.access.db
     switch (input.action) {
       case 'catalog': {
-        const [products, categories, brands, reasons] = await Promise.all([
-          db.product.findMany({ include: productInclude, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+        const dir = input.descending ? 'desc' : 'asc'
+        const order = { name: { name: dir }, category: { category: { name: dir } }, brand: { brand: { name: dir } },
+          variants: { variants: { _count: dir } } } satisfies Record<string, Prisma.ProductOrderByWithRelationInput>
+        const contains = input.search ? { contains: escapeLike(input.search), mode: 'insensitive' as const } : undefined
+        const where = { categoryId: input.categoryId, brandId: input.brandId, OR: contains ? [{ name: contains }, { code: contains }, { brand: { name: contains } }] : undefined }
+        const [products, categories, brands, reasons, total] = await Promise.all([
+          db.product.findMany({ where, include: productInclude, orderBy: [order[input.sort ?? 'name'], { id: 'asc' }],
+            ...(input.page === undefined ? {} : { skip: input.page * 8, take: 8 }) }),
           db.category.findMany({ orderBy: { name: 'asc' } }),
           db.brand.findMany({ orderBy: { name: 'asc' } }),
-          db.reason.findMany({ orderBy: { name: 'asc' } }),
+          input.page === undefined ? db.reason.findMany({ orderBy: { name: 'asc' } }) : undefined,
+          input.page === undefined ? undefined : db.product.count({ where }),
         ])
-        return { products, categories, brands, reasons }
+        return { products, categories, brands, reasons, total: total ?? products.length }
+      }
+      case 'reasonsList': return db.reason.findMany({ orderBy: { name: 'asc' } })
+      case 'productDetail': return db.product.findUniqueOrThrow({ where: { id: input.id }, include: productInclude })
+      case 'taxonomyList': return input.kind === 'category'
+        ? db.category.findMany({ select: taxonomySelect, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+        : db.brand.findMany({ select: taxonomySelect, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
+      case 'taxonomyDetail': return input.kind === 'category'
+        ? db.category.findUniqueOrThrow({ where: { id: input.id }, select: taxonomySelect })
+        : db.brand.findUniqueOrThrow({ where: { id: input.id }, select: taxonomySelect })
+      case 'taxonomyDelete': {
+        const associated = input.kind === 'category'
+          ? await db.product.count({ where: { categoryId: input.id } })
+          : await db.product.count({ where: { brandId: input.id } })
+        if (associated) throw new ConflictException('No se puede eliminar porque tiene productos asociados.')
+        try {
+          if (input.kind === 'category') await db.category.delete({ where: { id: input.id } })
+          else await db.brand.delete({ where: { id: input.id } })
+        } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2003', 'P2014'].includes(error.code)) {
+            throw new ConflictException('No se puede eliminar porque tiene productos asociados.')
+          }
+          throw error
+        }
+        return { deleted: true }
       }
       case 'taxonomy': {
         const row = { name: input.name }
@@ -83,8 +117,11 @@ export class InventoryController {
     }
 
     if (!branchId) throw new ForbiddenException('Selecciona una sucursal activa.')
-    if (input.action === 'snapshot') {
+    if (input.action === 'stockOptions' || input.action === 'snapshot') {
       if (input.branchId !== branchId) throw new ForbiddenException('La sucursal solicitada no es la sucursal activa.')
+      if (input.action === 'stockOptions') {
+        return db.stock.findMany({ where: { branchId }, include: stockLabel, orderBy: { id: 'asc' } })
+      }
       return this.snapshot(branchId, input)
     }
 
@@ -151,9 +188,9 @@ export class InventoryController {
   }
 
   private saveProduct(input: Extract<InventoryCommand, { action: 'product' }>) {
-    const { id, name, code, categoryId, brandId, description, salePrice, variants } = input
+    const { id, name, code, categoryId, brandId, description, variants } = input
     return this.access.db.$transaction(async tx => {
-      const data = { name, code, categoryId, brandId, description: description || null, salePrice: parseMoney(salePrice) }
+      const data = { name, code, categoryId, brandId, description: description || null }
       const product = id ? await tx.product.update({ where: { id }, data }) : await tx.product.create({ data: { ...data, id: randomUUID() } })
       const branches = await tx.branch.findMany({ select: { id: true } })
       const existing = new Map((id ? await tx.variant.findMany({ where: { productId: product.id } }) : []).map(row => [row.id, row]))
@@ -189,37 +226,92 @@ export class InventoryController {
         { variant: { product: { OR: [{ code: { contains: search, mode: 'insensitive' as const } },
           { name: { contains: search, mode: 'insensitive' as const } }] } } }],
     } : {}
-    const twoBranches = await db.branch.count() === 2
-    const [stocks, fetched, shipments, incidents, reasons] = await Promise.all([
-      db.stock.findMany({ where: { branchId }, include: stockLabel, orderBy: { id: 'asc' } }),
-      db.movement.findMany({
+    const wantsStock = input.view !== 'history'
+    const [stockPage, fetched, pending, incidents, reasons] = await Promise.all([
+      wantsStock ? this.stockPage(branchId, input) : { stocks: [], total: 0 },
+      input.view !== 'stock' ? db.movement.findMany({
         where: { stock: { branchId, ...matching }, kind }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: historyPage * 30, take: 31,
         include: {
           stock: { include: stockLabel }, reason: true, operator: { select: { username: true } },
           allocations: { include: { layer: true } }, layers: true,
           related: { select: { id: true, kind: true } },
         },
-      }),
-      db.movement.findMany({
-        where: { kind: 'TRANSFER_OUT', stock: twoBranches ? undefined : { branchId }, related: { none: { kind: 'REVERSAL_IN' } } },
-        select: { id: true, quantity: true, stock: { include: stockLabel }, occurredAt: true,
-          related: { where: { kind: 'TRANSFER_IN' }, select: { quantity: true } } },
-        orderBy: { id: 'desc' },
-      }),
-      db.incident.findMany({
+      }) : [],
+      wantsStock ? this.pendingShipments(branchId) : [],
+      wantsStock ? db.incident.findMany({
         where: { stock: { branchId }, kind: 'RETURN_COST_UNKNOWN', status: 'OPEN' },
         orderBy: { id: 'desc' }, include: { stock: { include: stockLabel } },
-      }),
-      db.reason.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+      }) : [],
+      wantsStock ? db.reason.findMany({ where: { active: true }, orderBy: { name: 'asc' } }) : [],
     ])
-    const pending = shipments.map(shipment => ({
-      id: shipment.id, variantId: shipment.stock.variantId,
-      product: shipment.stock.variant.product.name, date: shipment.occurredAt,
-      color: shipment.stock.variant.color, size: shipment.stock.variant.size,
-      direction: shipment.stock.branchId === branchId ? 'outgoing' : 'incoming',
-      quantity: shipment.quantity - shipment.related.reduce((total, row) => total + row.quantity, 0),
-    })).filter(shipment => shipment.quantity > 0)
-    return { stocks, history: fetched.slice(0, 30), hasNext: fetched.length > 30, pending, incidents, reasons }
+    return { stocks: stockPage.stocks, stockTotal: stockPage.total, history: fetched.slice(0, 30),
+      hasNext: fetched.length > 30, pending, incidents, reasons }
   }
+
+  private pendingShipments(branchId: string) {
+    return this.access.db.$queryRaw<{
+      id: number; variantId: string; product: string; date: Date; color: string; size: string
+      direction: 'incoming' | 'outgoing'; quantity: number
+    }[]>`
+      SELECT m.id, s."variantId", p.name AS product, m."occurredAt" AS date, v.color, v.size,
+        CASE WHEN s."branchId" = ${branchId} THEN 'outgoing' ELSE 'incoming' END AS direction,
+        (m.quantity - received.quantity)::int AS quantity
+      FROM "Movement" m
+      JOIN "Stock" s ON s.id = m."stockId"
+      JOIN "Variant" v ON v.id = s."variantId"
+      JOIN "Product" p ON p.id = v."productId"
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(sum(r.quantity), 0) AS quantity FROM "Movement" r
+        WHERE r."originalId" = m.id AND r.kind = 'TRANSFER_IN'
+      ) received
+      WHERE m.kind = 'TRANSFER_OUT' AND m.quantity > received.quantity
+        AND (s."branchId" = ${branchId} OR (SELECT count(*) FROM "Branch") = 2)
+        AND NOT EXISTS (
+          SELECT 1 FROM "Movement" r WHERE r."originalId" = m.id AND r.kind = 'REVERSAL_IN'
+        )
+      ORDER BY m.id DESC
+    `
+  }
+
+  private async stockPage(branchId: string, input: Extract<InventoryCommand, { action: 'snapshot' }>) {
+    const db = this.access.db
+    const where = { branchId }
+    const dir = input.descending ? 'desc' : 'asc'
+    const order = {
+      product: { variant: { product: { name: dir } } }, color: { variant: { color: dir } },
+      size: { variant: { size: dir } }, quantity: { quantity: dir },
+    } satisfies Record<string, Prisma.StockOrderByWithRelationInput>
+    if (input.stockSearch) {
+      const columns = { product: Prisma.sql`p.name`, color: Prisma.sql`v.color`, size: Prisma.sql`v.size`, quantity: Prisma.sql`s.quantity` }
+      const direction = input.descending ? Prisma.sql`DESC` : Prisma.sql`ASC`
+      const sorting = input.stockSort ? Prisma.sql`${columns[input.stockSort]} ${direction},` : Prisma.empty
+      const window = input.stockPage === undefined ? Prisma.empty : Prisma.sql`LIMIT 12 OFFSET ${input.stockPage * 12}`
+      const [match] = await db.$queryRaw<{ ids: number[]; total: number }[]>`
+        WITH matches AS (
+          SELECT s.id, row_number() OVER (ORDER BY ${sorting} s.id) AS position FROM "Stock" s
+          JOIN "Variant" v ON v.id = s."variantId"
+          JOIN "Product" p ON p.id = v."productId"
+          WHERE s."branchId" = ${branchId} AND (
+            strpos(lower(p.name || ' · ' || v.color || ' / ' || v.size), lower(${input.stockSearch})) > 0
+            OR strpos(lower(p.code), lower(${input.stockSearch})) > 0)
+        )
+        SELECT ARRAY(SELECT id FROM matches ORDER BY position ${window}) AS ids, count(*)::int AS total
+        FROM matches
+      `
+      const rows = await db.stock.findMany({ where: { branchId, id: { in: match.ids } }, include: stockLabel })
+      const byId = new Map(rows.map(row => [row.id, row]))
+      return { stocks: match.ids.flatMap(id => byId.get(id) ?? []), total: match.total }
+    }
+    const [stocks, total] = await Promise.all([
+      db.stock.findMany({ where, include: stockLabel, orderBy: [...(input.stockSort ? [order[input.stockSort]] : []), { id: 'asc' }],
+        ...(input.stockPage === undefined ? {} : { skip: input.stockPage * 12, take: 12 }) }),
+      input.stockPage === undefined ? undefined : db.stock.count({ where }),
+    ])
+    return { stocks, total: total ?? stocks.length }
+  }
+}
+
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, '\\$&')
 }
 

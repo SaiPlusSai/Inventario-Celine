@@ -1,0 +1,3 @@
+- [x] 1. Reutilizar el editor y formulario en el diálogo de creación.
+- [x] 2. Incorporar cierre, cancelación y desplazamiento interno.
+- [x] 3. Validar comportamiento, capturas y OpenSpec.

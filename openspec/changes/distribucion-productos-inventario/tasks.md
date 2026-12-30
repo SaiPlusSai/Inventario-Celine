@@ -1,0 +1,4 @@
+- [x] 1. Reorganizar catálogo y administración lateral.
+- [x] 2. Ubicar administración de motivos en Inventario y conservar permisos.
+- [x] 3. Integrar filtro de marca en API y actualizar pruebas.
+- [x] 4. Validar compilación, pruebas, capturas y OpenSpec.
