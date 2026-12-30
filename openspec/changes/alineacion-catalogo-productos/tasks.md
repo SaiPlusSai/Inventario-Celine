@@ -1,0 +1,4 @@
+- [x] 1. Compartir columnas mediante colgroup.
+- [x] 2. Separar variantes y precios.
+- [x] 3. Añadir pruebas de formato y correspondencia de celdas.
+- [x] 4. Validar pruebas y evidencia visual en Electron.

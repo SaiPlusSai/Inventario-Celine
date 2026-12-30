@@ -232,26 +232,69 @@ label.branch-picker { display: flex; align-items: center; gap: var(--space-3); f
 .catalog-search input { padding-left: 36px; }
 .catalog-filters :is(input, select) { height: var(--control-height); }
 .catalog-surface .access-table-wrap { border: 0; border-radius: 0; width: 100%; }
-.catalog-surface .inventory-table { width: 100%; min-width: 760px; table-layout: fixed; }
+.catalog-surface .inventory-table { width: 100%; min-width: 660px; table-layout: fixed; border-collapse: collapse; }
 .catalog-surface .inventory-table th { background: var(--catalog-ivory); color: var(--catalog-graphite); }
 .catalog-surface .inventory-table :is(th, td) { padding: 14px clamp(8px, 1vw, 16px); vertical-align: middle; white-space: normal; }
-.catalog-surface .inventory-table th:nth-child(1) { width: 25%; }
-.catalog-surface .inventory-table th:nth-child(2) { width: 13%; }
-.catalog-surface .inventory-table th:nth-child(3) { width: 12%; }
-.catalog-surface .inventory-table th:nth-child(4) { width: 9%; }
-.catalog-surface .inventory-table th:nth-child(5) { width: 24%; }
-.catalog-surface .inventory-table th:nth-child(6) { width: 17%; }
+.catalog-surface .inventory-table :is(th, td):last-child { text-align: right; }
+.catalog-surface .inventory-table td { overflow-wrap: anywhere; }
+.catalog-surface .inventory-table th { text-align: left; }
+.catalog-surface .inventory-table th:last-child { text-align: right; }
+.catalog-variant-summary { display: grid; gap: 3px; }
+.catalog-variant-summary strong, .catalog-price { font-size: .875rem; font-weight: 650; }
+.catalog-variant-summary small { color: var(--muted); font-size: .8rem; }
+.catalog-price { display: inline-block; font-variant-numeric: tabular-nums; }
+.catalog-main .catalog-filters { grid-template-columns: minmax(150px, 1.8fr) repeat(2, minmax(110px, 1fr)) auto; }
+.catalog-filters > .button { min-height: var(--control-height); }
+.selectable-row { cursor: pointer; }
+.catalog-surface .selectable-row:hover, .catalog-surface .selectable-row:focus-visible { background: var(--catalog-ivory); }
+.selectable-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .catalog-surface .product-name { align-items: center; min-width: 0; }
 .catalog-surface .product-name strong { font-size: .95rem; overflow-wrap: anywhere; }
 .catalog-surface .product-name small { color: var(--catalog-wine); font-size: .78rem; }
-.catalog-prices { display: grid; gap: 5px; font-size: .8rem; }
-.catalog-prices > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; }
-.catalog-prices strong { font-variant-numeric: tabular-nums; }
 .catalog-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .catalog-actions .access-link { display: inline-flex; align-items: center; gap: 4px; padding: 5px 7px; }
 .catalog-surface > :is(.access-pagination, .view-state, [role="status"]) { margin: var(--space-4); }
 @media (max-width: 680px) {
   .catalog-main .catalog-filters { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+}
+@media (max-width: 1100px) {
+  .catalog-main .catalog-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .catalog-main .catalog-filters { grid-template-columns: minmax(0, 1fr); }
+}
+.product-sheet-dialog { width: min(1000px, calc(100vw - 32px)); }
+.dialog-header-actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+.product-create-dialog .dialog-body:has(.photo-section) { display: block; overflow-y: auto; }
+.product-create-dialog .product-editor-dialog:has(.photo-section) { display: block; }
+.product-create-dialog .product-editor-dialog:has(.photo-section) .inventory-form { display: block; }
+.product-create-dialog .product-editor-dialog:has(.photo-section) .inventory-form-scroll { overflow: visible; }
+.product-sheet-dialog .dialog-header { flex-shrink: 0; background: var(--catalog-ivory); }
+.product-sheet-dialog .dialog-body { min-height: 0; }
+.product-sheet { display: grid; gap: var(--space-5); color: var(--catalog-graphite); }
+.sheet-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet-meta span { background: var(--catalog-ivory); padding: 5px 10px; border-radius: 5px; font-size: .85rem; }
+.product-sheet section { display: grid; gap: var(--space-3); min-width: 0; }
+.product-sheet h3 { font: 400 1.45rem/1.25 var(--font-display); color: var(--catalog-wine); }
+.sheet-overview { display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr); gap: var(--space-5); }
+.sheet-photo { aspect-ratio: 4 / 5; background: var(--catalog-ivory); display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-control); }
+.sheet-photo img { width: 100%; height: 100%; object-fit: cover; }
+.sheet-photo span { display: grid; justify-items: center; gap: 8px; color: var(--catalog-wine); font-size: .8rem; }
+.sheet-overview dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--space-4); }
+.sheet-overview dt { font-size: .8rem; color: var(--muted); }
+.sheet-overview dd { margin-top: 4px; overflow-wrap: anywhere; font-weight: 600; }
+.sheet-description { grid-column: 1 / -1; }
+.sheet-table-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--catalog-beige); border-radius: var(--radius-control); }
+.sheet-table-wrap table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.sheet-table-wrap :is(th, td) { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.sheet-table-wrap th { position: sticky; top: 0; background: var(--catalog-ivory); }
+.sheet-table-wrap :last-child:is(th, td) { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-summary { border-top: 1px solid var(--catalog-beige); padding-top: var(--space-3); }
+.sheet-footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
+@media (max-width: 680px) {
+  .product-sheet-dialog, .dialog-popup.product-create-dialog { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .sheet-overview { grid-template-columns: minmax(0, 1fr); }
+  .sheet-photo { max-width: 180px; }
 }
 .taxonomy-detail, .taxonomy-confirm { display: grid; gap: var(--space-3); }
 .taxonomy-detail dt { color: var(--muted); font-size: .85rem; }

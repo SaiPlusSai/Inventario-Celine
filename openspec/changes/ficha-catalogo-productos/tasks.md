@@ -1,0 +1,4 @@
+- [x] 1. Revisar componentes, contratos y reglas existentes.
+- [x] 2. Implementar selección, ficha y edición modal reutilizada.
+- [x] 3. Actualizar pruebas y especificaciones.
+- [x] 4. Validar compilación, pruebas y presentación en Electron a 1280 × 720 y 1366 × 768.
